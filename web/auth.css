@@ -1,0 +1,92 @@
+.ca-page {
+  --ca-ink: #181818;
+  --ca-muted: #5c5c5c;
+  --ca-surface: #f3f3f3;
+  --ca-rule: #ddd;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(22px,4.2vw,56px) clamp(24px,5.2vw,88px);
+  background: #fff;
+  color: var(--ca-ink);
+  font: 400 1rem/1.5 -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+.ca-page *, .ca-page *::before, .ca-page *::after { box-sizing: border-box; }
+.ca-page input, .ca-page button { font: inherit; }
+.ca-page button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ca-page button:focus-visible, .ca-page input:focus-visible { outline: 2px solid var(--ca-ink); outline-offset: 3px; }
+.ca-frame { width: 100%; max-width: 1250px; margin: 0 auto; }
+.ca-brand { display: flex; align-items: center; gap: 9px; padding: 0 0 clamp(20px,2.5vw,34px); border-bottom: 1px solid var(--ca-rule); }
+.ca-brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--ca-ink); color: #fff; }
+.ca-brand-mark .ca-icon { width: 22px; height: 22px; }
+.ca-brand-name { font: italic 720 clamp(24px,2.3vw,31px)/1 Arial, Helvetica, sans-serif; letter-spacing: -.066em; }
+.ca-brand-class { color: var(--ca-muted); font-size: 14px; padding-left: 15px; margin-left: 6px; border-left: 1px solid var(--ca-rule); }
+.ca-panel { display: grid; grid-template-areas: "entry photo"; grid-template-columns: 1fr 1.07fr; gap: clamp(32px,5vw,92px); padding-top: clamp(23px,3.6vw,50px); }
+.ca-cover { grid-area: photo; position: relative; min-height: clamp(485px,68vh,720px); overflow: hidden; border-radius: 16px; background: #eee; }
+.ca-cover img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 56% 50%; }
+.ca-entry { grid-area: entry; width: min(100%, 425px); padding: clamp(28px,4vw,68px) 0; align-self: center; justify-self: center; }
+.ca-roles { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 clamp(24px,3.1vw,43px); border-radius: 10px; background: #efefef; }
+.ca-roles button { border: 0; background: transparent; color: var(--ca-muted); min-width: 76px; min-height: 39px; padding: 7px 15px; border-radius: 7px; font-weight: 590; font-size: 14px; line-height: 1.4; }
+.ca-roles button[aria-current="page"] { background: var(--ca-ink); color: white; }
+.ca-entry h1 { margin: 0; font-size: clamp(31px,3.2vw,47px); font-weight: 650; letter-spacing: -.075em; line-height: 1.22; }
+.ca-entry h1:focus { outline: none; }
+.ca-description { margin: 12px 0 clamp(26px,3vw,42px); color: var(--ca-muted); font-size: 1rem; line-height: 1.7; letter-spacing: -.03em; }
+.ca-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 650; }
+.ca-field, .ca-number { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 16px; border: 1px solid transparent; border-radius: 9px; background: var(--ca-surface); color: var(--ca-ink); }
+.ca-field:focus-within { border-color: #454545; box-shadow: 0 0 0 1px #454545; }
+.ca-field input { width: 100%; min-width: 0; padding: 13px 0; border: 0; background: transparent; color: var(--ca-ink); font: inherit; text-align: left; }
+.ca-field input:focus-visible { outline: 0; }
+.ca-field input::placeholder { color: #686868; }
+.ca-icon { flex-shrink: 0; }
+.ca-field > .ca-icon, .ca-number > .ca-icon { width: 20px; height: 20px; }
+.ca-eye { display: grid; place-items: center; min-height: 44px; min-width: 44px; margin-right: -10px; padding: 7px; border: 0; border-radius: 6px; background: transparent; color: #444; }
+.ca-hint { margin: 9px 0 0; color: var(--ca-muted); font-size: 14px; }
+.ca-message { margin: 0; color: var(--ca-ink); font-size: 14px; line-height: 1.55; }
+.ca-message:not(:empty) { position: relative; margin: 12px 0; padding: 10px 12px; border-left: 2px solid var(--ca-ink); background: #f4f4f4; font-weight: 600; }
+.ca-primary { display: block; width: 100%; min-height: 53px; padding: 11px 16px; margin-top: 21px; border: 0; border-radius: 9px; background: var(--ca-ink); color: #fff; font-size: 16px; font-weight: 650; }
+.ca-primary:disabled { opacity: .64; cursor: wait; }
+.ca-demo { display: flex; justify-content: flex-start; margin-top: 28px; padding-top: 15px; border-top: 1px solid var(--ca-rule); }
+.ca-demo button, .ca-textbtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 5px; border: 0; border-radius: 5px; background: transparent; color: #4b4b4b; font-size: 14px; font-weight: 570; }
+.ca-demo button { padding-left: 0; color: var(--ca-ink); }
+.ca-demo .ca-icon { width: 18px; height: 18px; }
+.ca-change { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-top: 6px; }
+.ca-phrase { padding: 16px 18px; border-radius: 10px; background: var(--ca-surface); overflow-wrap: anywhere; }
+.ca-phrase span { display: block; color: var(--ca-muted); font-size: 14px; }
+.ca-phrase strong { display: block; margin-top: 4px; font-size: clamp(21px,2.4vw,28px); line-height: 1.35; letter-spacing: -.04em; }
+.ca-wait { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0; color: var(--ca-muted); font-size: 14px; }
+.ca-wait .ca-icon { width: 18px; height: 18px; margin-top: 2px; }
+.ca-wait small { display: block; margin-top: 4px; color: var(--ca-muted); font-size: 13px; }
+.ca-number strong { font-weight: 610; font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .ca-primary:not(:disabled):hover { background: #353535; }
+  .ca-roles button:not([aria-current="page"]):hover, .ca-eye:hover { background: #ddd; }
+  .ca-demo button:hover, .ca-textbtn:hover { color: var(--ca-ink); text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (max-width: 760px) {
+  .ca-page { padding: calc(22px + env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left)); }
+  .ca-frame { max-width: 510px; }
+  .ca-brand { padding-bottom: 18px; }
+  .ca-brand-mark { width: 30px; height: 30px; border-radius: 8px; }
+  .ca-brand-name { font-size: 25px; }
+  .ca-panel { grid-template-areas: "photo" "entry"; grid-template-columns: 1fr; gap: 23px; padding-top: 18px; }
+  .ca-cover { width: 100%; min-height: 0; height: clamp(100px,28vw,146px); border-radius: 10px; }
+  .ca-cover img { object-position: 54% 53%; }
+  .ca-entry { width: 100%; padding: 0; }
+  .ca-roles { margin-bottom: 24px; }
+  .ca-roles button { min-height: 36px; }
+  .ca-entry h1 { font-size: clamp(29px,7.4vw,36px); }
+  .ca-description { margin: 10px 0 25px; }
+  .ca-demo { margin-top: 23px; padding-top: 10px; }
+  .ca-page:not([data-phase="login"]) .ca-cover { display: none; }
+  .ca-page:not([data-phase="login"]) .ca-panel { grid-template-areas: "entry"; padding-top: 26px; }
+}
+@media (max-width: 355px), (max-height: 560px) and (max-width: 760px) {
+  .ca-page { padding-inline: max(16px,env(safe-area-inset-left)); }
+  .ca-cover { height: 74px; }
+  .ca-panel { gap: 18px; }
+  .ca-brand-class { font-size: 13px; }
+}
+@media (forced-colors: active) {
+  .ca-primary, .ca-roles button, .ca-field { border: 1px solid ButtonText; }
+  .ca-roles button[aria-current="page"] { border-width: 2px; }
+}

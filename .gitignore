@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.build/
+.local/
+*.tgz
+*.keys
+*.apk
+!web/Classnote-Native-2.0.0.apk
+.env
+.env.*
+ios/build/
+ios/.build/
+ios/Classnote.xcodeproj/
+ios/DerivedData/
+.DS_Store
+xcuserdata/

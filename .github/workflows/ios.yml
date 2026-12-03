@@ -1,0 +1,141 @@
+name: iOS app
+
+on:
+  push:
+    paths: ['ios/**', 'lib/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'lib/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: 'Upload a signed build to TestFlight (needs the App Store Connect secrets)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, check and screenshot
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Calculation parity with the web (Swift core vs lib/domain.mjs)
+        run: |
+          cd ios && swift build -c release --product ParityCheck && cd ..
+          node ios/qa/ios-data-parity.mjs ios/.build/release/ParityCheck
+          node ios/qa/ios-demo-parity.mjs ios/.build/release/ParityCheck
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build for the simulator
+        run: |
+          cd ios
+          xcodebuild -project Classnote.xcodeproj -scheme Classnote -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+
+      - name: Screenshots on iPhone and iPad (demo data)
+        run: |
+          set -e
+          APP=ios/build/Build/Products/Debug-iphonesimulator/Classnote.app
+          mkdir -p screenshots
+          pick() { xcrun simctl list devices available -j | python3 -c "
+          import json,sys,re
+          want=sys.argv[1]
+          devs=[d for rt,l in json.load(sys.stdin)['devices'].items() if 'iOS' in rt for d in l]
+          m=[d for d in devs if re.search(want,d['name'])]
+          print((m or devs)[-1]['udid'])" "$1"; }
+          for kind in phone pad; do
+            if [ $kind = phone ]; then UDID=$(pick '^iPhone 1[5-9]( Pro)?$'); else UDID=$(pick '^iPad Pro.*13'); fi
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+            xcrun simctl install "$UDID" "$APP"
+            for tab in today schedule tasks report clinic; do
+              xcrun simctl terminate "$UDID" kr.chaenglish.student || true
+              xcrun simctl launch "$UDID" kr.chaenglish.student -demo -tab $tab
+              sleep 5
+              xcrun simctl io "$UDID" screenshot "screenshots/$kind-$tab.png"
+            done
+            xcrun simctl terminate "$UDID" kr.chaenglish.student || true
+            xcrun simctl launch "$UDID" kr.chaenglish.student -demo -chat
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "screenshots/$kind-chat.png"
+            xcrun simctl shutdown "$UDID" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+
+      - name: Package simulator app
+        run: cd ios/build/Build/Products/Debug-iphonesimulator && zip -qry ../../../../../Classnote-simulator.zip Classnote.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Classnote-simulator-app
+          path: Classnote-simulator.zip
+
+  testflight:
+    name: Signed build to TestFlight
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 DEVELOPMENT_TEAM; do
+            if [ -z "${!v}" ]; then echo "::error::Missing secret for $v (see ios/README.md)"; exit 1; fi
+          done
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Archive and upload
+        run: |
+          set -e
+          cd ios
+          KEY=$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild -project Classnote.xcodeproj -scheme Classnote -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Classnote.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM \
+            $AUTH -quiet archive
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$DEVELOPMENT_TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Classnote.xcarchive -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist $AUTH
+          rm -f "$KEY"

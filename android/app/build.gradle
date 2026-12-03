@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'kr.chaenglish.student'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'kr.chaenglish.student'
+        minSdk 24
+        targetSdk 35
+        versionCode 4
+        versionName '2.1.0'
+    }
+}

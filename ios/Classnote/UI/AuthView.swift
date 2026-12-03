@@ -1,0 +1,135 @@
+import SwiftUI
+
+/// Student login, first-device proof and unlinked accounts (port of NativeAuth).
+struct AuthView: View {
+    @EnvironmentObject var app: AppModel
+    @State private var input = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                brand.padding(.bottom, 56)
+                content
+                if !app.authMessage.isEmpty {
+                    Text(app.authMessage).strong(14).foregroundStyle(Palette.ink).padding(.top, 12)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
+                Rectangle().fill(Palette.line).frame(height: 1).padding(.top, 22)
+                Button("학생 화면 체험하기") {
+                    if !app.authBusy { focused = false; app.startDemo() }
+                }
+                .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
+            }
+            .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 28)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: app.authPhase) { _ in input = "" }
+    }
+
+    private var brand: some View {
+        HStack(spacing: 8) {
+            LineIcon(kind: .book).frame(width: 20, height: 20).foregroundStyle(Palette.white)
+                .frame(width: 32, height: 32).background(Circle().fill(Palette.ink))
+            Text("Classnote").style(20, .medium, tracking: -0.03).foregroundStyle(Palette.ink)
+            Text("차현종 영어").style(14).foregroundStyle(Palette.muted).padding(.leading, 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch app.authPhase {
+        case .enroll:
+            ScreenHeader(title: "처음 사용하는 기기예요", subtitle: "이 번호로 가입한 후 수업 기록을 연결할 수 있어요.")
+            numberCard
+            primary("가입·기기 확인 신청") { app.enroll() }
+            switchNumber
+        case .sms:
+            ScreenHeader(title: "휴대폰 인증", subtitle: "문자로 받은 인증번호를 입력해 주세요.")
+            field(label: "인증번호", hint: "인증번호", keyboard: .numberPad, content: .oneTimeCode) { app.verify(input) }
+            primary("인증하기") { app.verify(input) }
+            switchNumber
+        case .pending:
+            let manual = app.authEnrollment["method"].string != "sms"
+            ScreenHeader(title: "가입이 완료됐어요", subtitle: manual
+                         ? "선생님께 아래 기기 확인 문구를 보여주세요. 확인 후 수업과 과제가 연결돼요."
+                         : "휴대폰 인증을 마쳤어요. 선생님이 명단을 확인하면 수업과 과제가 연결돼요.")
+            if manual && !app.authEnrollment["phrase"].string.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("기기 확인 문구").style(14).foregroundStyle(Palette.muted)
+                    Text(app.authEnrollment["phrase"].string).strong(20).foregroundStyle(Palette.ink).textSelection(.enabled)
+                }
+                .card()
+            }
+            let until = expiry(app.authEnrollment["expires"].string)
+            if !until.isEmpty { Text("신청 기한 · " + until).style(14).foregroundStyle(Palette.muted).padding(.top, 10) }
+            primary("내 홈 열기") { app.leaveRestricted() }
+            secondary("연결 상태 새로고침") { app.refreshStatus() }
+            switchNumber
+        case .unlinked:
+            ScreenHeader(title: "내 계정으로 접속했어요", subtitle: "내 홈을 바로 열 수 있어요. 배정된 수업이 있으면 기록 연결을 신청하세요.")
+            numberCard
+            primary("내 홈 열기") { app.leaveRestricted() }
+            secondary("수업 기록 연결 신청") { app.enroll() }
+            switchNumber
+        case .login:
+            ScreenHeader(title: "학생 로그인", subtitle: "내 휴대폰 번호로 수업 일정과 과제를 확인하세요.")
+            field(label: "학생 휴대폰 번호", hint: "010-0000-0000", keyboard: .phonePad, content: .telephoneNumber) {
+                app.loginWithPhone(input)
+            }
+            .onAppear { if input.isEmpty && !app.phone.isEmpty { input = app.displayPhone } }
+            Text("처음 사용하는 기기는 한 번 확인해요.").style(14).foregroundStyle(Palette.muted).padding(.top, 8)
+            primary("내 번호로 시작") { app.loginWithPhone(input) }
+        }
+    }
+
+    private var numberCard: some View {
+        Text(app.displayPhone).strong(18).foregroundStyle(Palette.ink).card()
+    }
+
+    private func field(label: String, hint: String, keyboard: UIKeyboardType, content: UITextContentType,
+                       submit: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).strong(14).foregroundStyle(Palette.ink)
+            TextField(hint, text: $input)
+                .keyboardType(keyboard)
+                .textContentType(content)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.ink)
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit { if !app.authBusy { submit() } }
+                .disabled(app.authBusy)
+                .padding(.horizontal, 20).frame(minHeight: 52)
+                .background(Capsule().fill(Palette.white))
+                .accessibilityLabel(label)
+        }
+    }
+
+    private func primary(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(app.authBusy ? "확인 중…" : label) {
+            focused = false
+            if !app.authBusy { action() }
+        }
+        .buttonStyle(PillButtonStyle())
+        .disabled(app.authBusy)
+        .padding(.top, 18)
+    }
+
+    private func secondary(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label) { if !app.authBusy { action() } }
+            .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
+    }
+
+    private var switchNumber: some View {
+        secondary("다른 번호로 시작") { input = ""; app.switchNumber() }
+    }
+
+    private func expiry(_ iso: String) -> String {
+        guard !iso.isEmpty, let local = try? NativeData.kstDateTime(iso) else { return "" }
+        let m = Int(local.dropFirst(5).prefix(2)) ?? 0, d = Int(local.dropFirst(8).prefix(2)) ?? 0
+        return "\(m)월 \(d)일 " + local.dropFirst(11).prefix(5) + "까지"
+    }
+}

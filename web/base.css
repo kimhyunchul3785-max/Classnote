@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light;
+  --cn-ink: #171717;
+  --cn-muted: #646464;
+  --cn-line: #dcdcdc;
+  --cn-paper: #fff;
+  --cn-surface: #f4f4f4;
+  --cn-font: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", Arial, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--cn-paper); color: var(--cn-ink); font-family: var(--cn-font); }
+button, input, textarea, select { font: inherit; accent-color: var(--cn-ink); }
+button, a, input, textarea, select { touch-action: manipulation; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--cn-ink); outline-offset: 3px; }
+::selection { background: #333; color: #fff; }
+h1, h2, h3, p { word-break: keep-all; overflow-wrap: anywhere; }
+.initial { margin: 0; padding: 2rem; text-align: center; color: var(--cn-muted); }
+#net-state:empty { display: none; }
+#net-state {
+  position: fixed; bottom: calc(5.5rem + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  z-index: 100; max-width: 90vw; padding: 10px 16px; border: 1px solid #555; border-radius: 8px;
+  background: var(--cn-ink); color: #fff; font-size: .9rem;
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ClassnoteBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#ECECEA</item>
+        <item name="android:colorPrimaryDark">#ECECEA</item>
+        <item name="android:colorAccent">#141414</item>
+        <item name="android:colorControlActivated">#141414</item>
+        <item name="android:colorEdgeEffect">#999999</item>
+        <item name="android:windowBackground">#ECECEA</item>
+        <item name="android:statusBarColor">#ECECEA</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#141414</item>
+        <item name="android:alertDialogTheme">@style/ClassnoteDialog</item>
+        <item name="android:datePickerDialogTheme">@style/ClassnoteDialog</item>
+        <item name="android:timePickerDialogTheme">@style/ClassnoteDialog</item>
+    </style>
+    <style name="Classnote" parent="@style/ClassnoteBase"/>
+    <style name="ClassnoteDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#141414</item>
+        <item name="android:colorControlActivated">#141414</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    </style>
+</resources>
