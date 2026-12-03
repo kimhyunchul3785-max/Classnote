@@ -16,6 +16,9 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build, check and screenshot
@@ -80,6 +83,18 @@ jobs:
         with:
           name: screenshots
           path: screenshots
+
+      - name: Publish screenshots to the ci-screenshots branch (main only)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -e
+          cd screenshots
+          git init -q -b ci-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Screenshots for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-screenshots
 
       - name: Package simulator app
         run: cd ios/build/Build/Products/Debug-iphonesimulator && zip -qry ../../../../../Classnote-simulator.zip Classnote.app
