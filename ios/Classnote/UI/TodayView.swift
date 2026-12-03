@@ -213,6 +213,7 @@ struct MetricPair: View {
             metric("평균 점수", key: "average", unit: "점", filter: "scores")
             metric("과제 수행률", key: "completionRate", unit: "%", filter: "missing")
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func metric(_ label: String, key: String, unit: String, filter: String) -> some View {
@@ -222,15 +223,17 @@ struct MetricPair: View {
         return Button { app.goReport(month, filter) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).style(13).foregroundStyle(quiet)
-                Spacer(minLength: 22)
-                if let value {
-                    HStack(alignment: .lastTextBaseline, spacing: 3) {
-                        Text(NativeData.num(value)).figure(44).foregroundStyle(ink)
-                        Text(unit).style(14).foregroundStyle(quiet)
+                Group {
+                    if let value {
+                        HStack(alignment: .lastTextBaseline, spacing: 3) {
+                            Text(NativeData.num(value)).figure(44).foregroundStyle(ink)
+                            Text(unit).style(14).foregroundStyle(quiet)
+                        }
+                    } else {
+                        Text("기록 없음").style(15).foregroundStyle(quiet).frame(minHeight: 44, alignment: .bottomLeading)
                     }
-                } else {
-                    Text("기록 없음").style(15).foregroundStyle(quiet).frame(minHeight: 44, alignment: .bottomLeading)
                 }
+                .padding(.top, 22)
             }
             .padding(.leading, 18).padding(.trailing, 16).padding(.vertical, 16)
             .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
