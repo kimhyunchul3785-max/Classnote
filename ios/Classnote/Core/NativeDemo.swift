@@ -26,7 +26,9 @@ public enum NativeDemo {
     static func utcFromKst(_ local: String) -> String? {
         guard let d = try? NativeData.dayNumber(String(local.prefix(10))), local.count >= 16,
               let h = Int(local.dropFirst(11).prefix(2)), let m = Int(local.dropFirst(14).prefix(2)) else { return nil }
-        return utc(Date(timeIntervalSince1970: Double(d * 1440 + h * 60 + m - 9 * 60) * 60))
+        let minutes: Int = d * 1440 + h * 60 + m - 540
+        let seconds: Double = Double(minutes) * 60
+        return utc(Date(timeIntervalSince1970: seconds))
     }
 
     /// The fixture has the same moving calendar dates as the web demo, including a report on the first of a month.
