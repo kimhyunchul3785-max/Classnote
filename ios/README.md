@@ -68,6 +68,8 @@ cd ios && xcodegen generate && open Classnote.xcodeproj
 | `ASC_KEY_P8` | 내려받은 `.p8` 파일 내용 전체 |
 | `APPLE_TEAM_ID` | developer.apple.com → Membership의 Team ID |
 
+TestFlight 잡은 Xcode 26 이상이 있는 `macos-26` 러너에서 빌드합니다(애플이 iOS 26 SDK 미만 빌드를 거절). 2027년 4월부터는 Xcode 27이 필요하다고 애플이 예고했습니다.
+
 그 뒤 Run workflow로 올리면 몇 분 후 TestFlight에 빌드가 나타나고, 아이폰·아이패드에 TestFlight 앱을 설치해 시험할 수 있습니다.
 
 ## 확인되지 않은 부분
