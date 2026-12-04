@@ -58,7 +58,7 @@ cd ios && xcodegen generate && open Classnote.xcodeproj
 
 1. [Apple Developer Program](https://developer.apple.com/programs/enroll/) 가입(연 99달러). 개인 또는 사업자.
 2. [App Store Connect](https://appstoreconnect.apple.com) → 앱 → 새 앱: 번들 ID `kr.chaenglish.student`, 이름 "차현종 영어".
-3. App Store Connect → 사용자 및 액세스 → 통합 → App Store Connect API → 키 생성(역할 App Manager). `.p8` 파일을 내려받습니다.
+3. App Store Connect → 사용자 및 액세스 → 통합 → App Store Connect API → 키 생성(역할 **관리(Admin)**: 기기 없이 클라우드 서명을 받으려면 필요. "앱 관리" 키는 Cloud signing permission error로 실패). `.p8` 파일을 내려받습니다.
 4. GitHub 저장소 → Settings → Secrets and variables → Actions에 다음을 등록합니다.
 
 | 이름 | 값 |
