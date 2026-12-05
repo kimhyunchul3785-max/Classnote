@@ -64,6 +64,13 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 - Android는 메신저를 직접 그리지 않는다. `ChatScreen`이 WebView로 `/?view=student&chat=1`을 열고, 앱 세션 쿠키를 같은 호스트에만 넘긴 뒤 닫을 때 지운다. 따라서 웹 서버에 새 코드가 배포되어야 앱의 질문 화면이 동작한다.
 - 화면 코드는 `web/chat.mjs`, `web/chat.css`, 서버는 `server/chat.mjs`, 브라우저용 Stream SDK는 `web/stream-chat.mjs`(`npm run vendor:stream`으로 재생성)다.
 
+### 앱 안의 선생님 로그인 (2026-12-05 추가)
+
+- Android·iPhone/iPad 앱의 학생 로그인 화면 아래 ‘선생님 로그인’을 누르면 앱 안에서 PC와 같은 선생님 웹(`/?view=teacher`)이 열린다. 접속키 로그인, 운영 홈, 학생 명단, 시간표, 과제·점수, 클리닉, 질문함이 PC 웹과 완전히 같아서 선생님은 앱과 웹을 오가며 쓸 수 있다. 서버·웹 변경은 없다.
+- 앱은 선생님 모드를 기억해 다음 실행 때 바로 선생님 화면을 연다. 선생님 세션 쿠키(서버 7일)는 WebView의 영구 쿠키 저장소(Android `CookieManager`, iOS `WKWebsiteDataStore.default()`)에만 있고 학생용 쿠키와 섞이지 않는다.
+- 웹이 학생 보기(`view=student`, 로그인 화면의 ‘학생’ 탭이나 선생님 체험의 ‘학생 화면 체험’)로 바뀌면 앱은 선생님 모드를 끝내고 네이티브 학생 로그인(또는 `demo=1`이면 학생 체험)으로 돌아간다. 웹은 `history.replaceState`로 보기를 바꾸므로 Android는 `doUpdateVisitedHistory`, iOS는 `WKWebView.url` 관찰로 감지한다.
+- 코드: `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift`. 운영 사이트를 그대로 쓰므로 선생님 웹을 고치면 앱에도 바로 반영된다.
+
 ## 3. 소스 구조와 변경 위치
 
 | 작업 | 먼저 볼 파일 | 함께 확인할 부분 |
@@ -75,6 +82,7 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 | API·인증·저장 | `server/api.mjs`, `server/enroll.mjs`, `server/store.mjs` | 역할별 데이터 범위, 기기 승인·해제, 동시 예약 충돌 시 트랜잭션 |
 | 데이터베이스 | `drizzle/0000_classnote.sql`부터 `0002_signup_clients.sql`까지 | 운영은 Worker + D1의 `DB` 바인딩을 사용한다. 로컬 개발은 임시 SQLite이고 재시작하면 초기화된다. |
 | 샘플·테스트 | `lib/demo.mjs`, `test/`, `android/qa/` | 웹 체험은 브라우저 탭에, 앱 체험은 해당 기기에 저장한다. 두 체험 데이터는 각각 독립적이다. |
+| 앱 안의 선생님 화면 | `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift` | 선생님 모드 기억, 학생 보기로 바뀔 때 네이티브 복귀 |
 | 질문 메신저 | `web/chat.mjs`, `server/chat.mjs`, `android/.../ChatScreen.java` | 학생별 대화 범위, 안 읽은 수, Stream 키 유무에 따른 전환 |
 | 학생용 iOS (iPhone·iPad) | `ios/` (README.md 참고) | SwiftUI, `ios/Classnote/Core`가 NativeData·NativeDemo의 Swift 판. 규칙 변경 시 `ios/qa/` 일치 검사도 돌린다. 빌드는 `.github/workflows/ios.yml`(GitHub macOS). |
 | 웹 빌드·APK 다운로드 | `scripts/build.mjs`, `scripts/assets.mjs`, `server/site.mjs`, `web/Classnote-Native-2.0.0.apk` | 운영 다운로드는 APK MIME 타입과 첨부 파일명을 반환한다. 차기 APK 이름을 바꾸면 빌드 자산 목록·Git 예외·배포 링크도 맞춘다. |

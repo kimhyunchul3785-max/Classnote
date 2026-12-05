@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     JSONObject state = new JSONObject();
     String studentId = "";
     boolean demo;
-    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT }
+    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT, TEACHER }
     private Screen screen;
     private NativeApi api;
     private NativeAuth auth;
@@ -40,10 +40,12 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private AlertDialog menu;
     private ChatScreen chat;
+    private TeacherScreen teacher;
     private int unread;
     private long unreadCheckedAt;
     private boolean unreadBusy;
     private final Handler clock = new Handler(Looper.getMainLooper());
+    private static final String MODE = "classnote_mode";
     private final String[] keys = {"today","schedule","tasks","report","clinic"};
     private final String[] labels = {"오늘","수업 일정","과제","리포트","클리닉"};
     private final Runnable tick = new Runnable() {
@@ -94,9 +96,11 @@ public final class MainActivity extends Activity {
             public void ready() { startLive(); }
             public void restricted(JSONObject result) { enterPending(result); }
             public void demo() { startDemo(); }
+            public void teacher() { openTeacher(); }
         });
         if (saved != null) currentTab = saved.getString("tab","today");
-        if (saved != null && saved.getBoolean("demo")) startDemo();
+        if (getSharedPreferences(MODE, MODE_PRIVATE).getBoolean("teacher", false)) openTeacher();
+        else if (saved != null && saved.getBoolean("demo")) startDemo();
         else if (api.hasSession()) startLive();
         else login(api.hasEnrollment());
     }
@@ -109,12 +113,14 @@ public final class MainActivity extends Activity {
     @Override public void onResume() {
         super.onResume();
         active = true;
+        if (teacher != null) teacher.resume();
         clock.removeCallbacks(tick);
         clock.post(tick);
     }
     @Override public void onPause() {
         active = false;
         clock.removeCallbacks(tick);
+        if (teacher != null) teacher.pause();
         super.onPause();
     }
     @Override public void onDestroy() {
@@ -123,6 +129,7 @@ public final class MainActivity extends Activity {
         if (work != null) work.dismiss();
         if (menu != null) menu.dismiss();
         if (chat != null) { chat.dispose(); chat = null; }
+        if (teacher != null) { teacher.dispose(); teacher = null; }
         auth.dispose();
         api.close();
         super.onDestroy();
@@ -141,6 +148,8 @@ public final class MainActivity extends Activity {
         if (menu != null) { menu.dismiss(); menu = null; }
         if (work != null) work.dismiss();
         if (chat != null) { chat.dispose(); chat = null; }
+        if (teacher != null) { teacher.dispose(); teacher = null; }
+        paint(Ui.BG);
         unread = 0;
         unreadCheckedAt = 0;
         state = new JSONObject();
@@ -164,6 +173,30 @@ public final class MainActivity extends Activity {
         screen = Screen.STARTING;
         showMessageScreen("수업 기록을 불러오는 중", "", false);
         sync(true);
+    }
+    /** 선생님 모드: the same teacher web as on the PC, remembered for the next launch. */
+    private void openTeacher() {
+        clearIdentity();
+        auth.reset();
+        getSharedPreferences(MODE, MODE_PRIVATE).edit().putBoolean("teacher", true).apply();
+        screen = Screen.TEACHER;
+        paint(android.graphics.Color.WHITE);
+        teacher = new TeacherScreen(this);
+        attach(teacher.build(this::leaveTeacher));
+    }
+    /** Page colour behind the system bars: the student screens' fog grey, or white for the teacher web. */
+    private void paint(int color) {
+        root.setBackgroundColor(color);
+        getWindow().setStatusBarColor(color);
+        if (Build.VERSION.SDK_INT >= 26) getWindow().setNavigationBarColor(color);
+    }
+    private void leaveTeacher(boolean demoStudent) {
+        if (screen != Screen.TEACHER) return;
+        getSharedPreferences(MODE, MODE_PRIVATE).edit().putBoolean("teacher", false).apply();
+        currentTab = "today";
+        if (demoStudent) startDemo();
+        else if (api.hasSession()) startLive();
+        else login(api.hasEnrollment());
     }
     private void startDemo() {
         clearIdentity();
@@ -545,6 +578,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (screen == Screen.CHAT) { closeChat(); return; }
+        if (screen == Screen.TEACHER && teacher != null && teacher.back()) return;
         if (screen == Screen.HOME && !currentTab.equals("today")) { tab("today"); return; }
         super.onBackPressed();
     }

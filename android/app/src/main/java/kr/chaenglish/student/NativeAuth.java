@@ -27,6 +27,7 @@ final class NativeAuth {
         void ready();
         void restricted(JSONObject enrollment);
         void demo();
+        void teacher();
     }
 
     private final MainActivity activity;
@@ -207,6 +208,9 @@ final class NativeAuth {
         ui.line(page);
         secondary("학생 화면 체험하기", () -> {
             if (!busy) { generation++; statusInFlight = false; hideKeyboard(); listener.demo(); }
+        });
+        secondary("선생님 로그인", () -> {
+            if (!busy) { generation++; statusInFlight = false; hideKeyboard(); listener.teacher(); }
         });
         page.requestFocus();
     }
