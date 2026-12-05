@@ -12,6 +12,7 @@ struct RootView: View {
             case .starting: MessageScreen(title: "수업 기록을 불러오는 중", message: "", retry: false)
             case .failed(let message): MessageScreen(title: "수업 기록을 불러오지 못했어요", message: message, retry: true)
             case .home: HomeView()
+            case .teacher: TeacherView()
             }
         }
         .overlay(alignment: .bottom) {

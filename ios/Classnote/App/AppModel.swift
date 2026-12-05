@@ -49,7 +49,7 @@ enum Sheet: Identifiable, Equatable {
 /// App state and server sync for the signed-in (or demo) student. Mirrors MainActivity + NativeAuth on Android.
 @MainActor
 final class AppModel: ObservableObject {
-    enum Screen: Equatable { case auth, starting, failed(String), home }
+    enum Screen: Equatable { case auth, starting, failed(String), home, teacher }
     enum AuthPhase: String { case login, enroll, sms, pending, unlinked }
 
     nonisolated static let sharedAPI = API()
@@ -101,7 +101,8 @@ final class AppModel: ObservableObject {
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count, let t = Tab(rawValue: args[i + 1]) { tab = t }
             startDemo(resetStore: true)
             if args.contains("-chat") { chatOpen = true }
-        } else if api.hasSession { startLive() }
+        } else if defaults.bool(forKey: AppModel.teacherKey) { openTeacher() }
+        else if api.hasSession { startLive() }
         else { login(restore: api.hasEnrollment) }
     }
 
@@ -159,6 +160,28 @@ final class AppModel: ObservableObject {
         clearIdentity()
         screen = .starting
         Task { await sync(initial: true) }
+    }
+
+    // MARK: Teacher mode
+
+    static let teacherKey = "teacherMode"
+
+    /// 선생님 모드: the same teacher web as on the PC (TeacherView), remembered for the next launch.
+    func openTeacher() {
+        clearIdentity()
+        resetAuth()
+        defaults.set(true, forKey: AppModel.teacherKey)
+        screen = .teacher
+    }
+
+    /// The teacher page switched to the student view: back to the native student screens.
+    func leaveTeacher(demo: Bool) {
+        guard screen == .teacher else { return }
+        defaults.set(false, forKey: AppModel.teacherKey)
+        tab = .today
+        if demo { startDemo() }
+        else if api.hasSession { startLive() }
+        else { login(restore: api.hasEnrollment) }
     }
 
     func startDemo(resetStore: Bool = false) {
