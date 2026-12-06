@@ -20,6 +20,10 @@ struct AuthView: View {
                     if !app.authBusy { focused = false; app.startDemo() }
                 }
                 .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
+                Button("선생님 로그인") {
+                    if !app.authBusy { focused = false; app.openTeacher() }
+                }
+                .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
             }
             .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 28)
             .frame(maxWidth: 480)
