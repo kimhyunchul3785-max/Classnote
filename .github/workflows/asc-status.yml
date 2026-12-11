@@ -1,0 +1,37 @@
+name: TestFlight status
+on: workflow_dispatch
+permissions: {}
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Read beta review state (read only)
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600, "aud": "appstoreconnect-v1"},
+                           os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          H = {"Authorization": "Bearer " + tok}
+          B = "https://api.appstoreconnect.apple.com/v1/"
+          def get(p, **q):
+              r = requests.get(B + p, headers=H, params=q); r.raise_for_status(); return r.json()
+          def note(t, m): print(f"::notice title={t}::{m}".replace("\n", " "))
+          app = get("apps", **{"filter[bundleId]": "kr.chaenglish.student"})["data"][0]
+          builds = get("builds", **{"filter[app]": app["id"], "sort": "-uploadedDate", "limit": "5", "include": "preReleaseVersion,buildBetaDetail"})
+          inc = {(i["type"], i["id"]): i for i in builds.get("included", [])}
+          for b in builds["data"]:
+              a = b["attributes"]
+              pv = inc.get(("preReleaseVersions", b["relationships"]["preReleaseVersion"]["data"]["id"]), {}).get("attributes", {}).get("version")
+              bd = inc.get(("buildBetaDetails", b["relationships"]["buildBetaDetail"]["data"]["id"]), {}).get("attributes", {})
+              sub = get("betaAppReviewSubmissions", **{"filter[build]": b["id"]})["data"]
+              rs = sub[0]["attributes"].get("betaReviewState") if sub else "NOT_SUBMITTED"
+              note(f"build {pv}({a['version']})", f"processing={a['processingState']} expired={a['expired']} external={bd.get('externalBuildState')} internal={bd.get('internalBuildState')} review={rs}")
+          for g in get(f"apps/{app['id']}/betaGroups")["data"]:
+              ga = g["attributes"]
+              note("group " + ga["name"], f"internal={ga['isInternalGroup']} publicLink={ga.get('publicLinkEnabled')} {ga.get('publicLink') or ''}")
+          PY
