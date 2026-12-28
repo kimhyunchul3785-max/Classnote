@@ -40,6 +40,27 @@ function whyList(extras,polite){
 }
 const conceptTags=q=>q.concepts.map(c=>'<span class="wb-tag">'+esc(c)+'</span>').join('');
 
+// 인쇄용 한 부: 학생 이름, 배정 이유, 지문, 문항과 답 쓸 자리. 정답과 해설은 넣지 않는다.
+function sheetHTML(data){
+  const extra=data.book.stage==='extra';
+  const blank=(q)=>q.type==='choice'||q.type==='multi'?'<ol class="wp-choices">'+q.choices.map((c,i)=>'<li><b>'+esc(q.marks?q.marks[i]:circled(i+1))+'</b> <span lang="en">'+esc(c)+'</span></li>').join('')+'</ol>'
+    :q.fields.map(f=>'<div class="wp-field">'+(f.label?'<span>'+esc(f.label)+'</span>':'')+(f.given?'<em>'+esc(f.given)+'</em>':f.options?'<em>'+f.options.map(esc).join(' / ')+'</em>':'<i></i>')+'</div>').join('');
+  return '<section class="wp-sheet"><header><h1>'+esc(data.title)+'</h1><p><b>'+esc(data.studentName||'')+'</b> · 마감 '+esc(dueText(data.due))+' · '+data.book.questions.length+'문항</p></header>'+
+    (extra?'<div class="wp-why"><h2>이 문항들이 배정된 이유</h2><table><thead><tr><th>추가문항</th><th>워크북에서 틀린 문항</th><th>연습할 내용</th></tr></thead><tbody>'+data.book.questions.map(q=>'<tr><td>'+questionName(q.id)+'</td><td>'+esc(q.why.from.map(questionName).join(', '))+'</td><td>'+esc(q.why.concepts.join(', ')+(q.why.tips.length?': '+q.why.tips.join(', '):''))+'</td></tr>').join('')+'</tbody></table></div>':'')+
+    data.book.passages.map(p=>'<article class="wp-passage"><h2>'+p.no+' <span>'+esc(p.heading)+'</span></h2>'+passageHTML(p).replace('<details class="wb-vocab">','<details class="wb-vocab" open>')+
+      data.book.questions.filter(q=>passageOf(q.id)===p.no).map(q=>'<div class="wp-q"><p><b>'+(q.id.includes('-')?'Q'+q.id.split('-')[1]:q.id)+'</b> '+esc(q.prompt)+'</p>'+(q.box?'<p class="wb-box" lang="en">'+esc(q.box)+'</p>':'')+blank(q)+'</div>').join('')+'</article>').join('')+'</section>';
+}
+/** 인쇄 창을 연다. 브라우저의 ‘PDF로 저장’으로 학생별 PDF를 만들 수 있다. sheets = workbook/open 응답 배열, 학생마다 새 쪽에서 시작한다. */
+export function printWorkbooks(sheets){
+  document.querySelector('.wb-print')?.remove();
+  const box=document.createElement('div');box.className='wb wb-print';box.innerHTML=sheets.map(sheetHTML).join('');
+  document.body.append(box);
+  const title=document.title;document.title=sheets.length===1?sheets[0].title+' '+(sheets[0].studentName||''):sheets[0].title+' 학생별';
+  const done=()=>{document.title=title;box.remove();window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  window.print();
+}
+
 /** 학생용: 풀이, 제출, 채점 결과. deps = {open, act, studentId, embedded, onClose, onDone} */
 export function mountWorkbook(el,assignmentId,deps){
   let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false;
@@ -107,7 +128,7 @@ export function mountWorkbook(el,assignmentId,deps){
   function chips(){
     return '<div class="wb-chips" role="group" aria-label="지문 번호">'+data.book.passages.map((p,i)=>'<button type="button" class="wb-chip'+(questionsOf(p.no).every(q=>answered(q,answers[q.id]))?' is-done':'')+'" data-wb="page" data-page="'+i+'"'+(i===page?' aria-current="true"':'')+' aria-label="'+p.no+'번 지문">'+p.no+'</button>').join('')+'</div>';
   }
-  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
+  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button><button type="button" class="wb-back wb-printbtn" data-wb="print">인쇄용 PDF</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
   function solveHTML(){
     const p=passage(),last=page===data.book.passages.length-1;
     return head((data.book.stage==='main'?'답을 입력해 제출하면 바로 채점돼요 · ':'')+'마감 '+esc(dueText(data.due))+' · 입력한 답 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+chips()+
@@ -193,6 +214,7 @@ export function mountWorkbook(el,assignmentId,deps){
     const b=e.target.closest('[data-wb]');if(!b||busy)return;
     const act=b.dataset.wb,id=b.dataset.id;
     if(act==='retry')load();
+    if(act==='print')printWorkbooks([data]);
     if(act==='close')save().finally(()=>deps.onClose?.());
     if(act==='page')turn(Number(b.dataset.page));
     if(act==='review'){stopPicking();save().then(()=>{view='confirm';draw(true);});}
@@ -250,7 +272,7 @@ export function mountWorkbookReview(el,ids,deps){
           '<p class="wb-prompt">'+esc(q.prompt)+'</p><dl>'+(v?'<div><dt>학생 답</dt><dd>'+shownAnswer(q,data.answers[q.id])+'</dd></div>':'')+'<div><dt>정답</dt><dd>'+shownSolution(q)+'</dd></div></dl>'+
           (extras?'<p class="wb-from">이 오답으로 배정된 추가문항 '+esc(extras.map(questionName).join(', '))+'</p>':'')+'</div>';}).join('')+
       (list.length?'':'<p class="wb-empty">'+(filter==='review'?'확인할 답이 없습니다.':'해당 문항이 없습니다.')+'</p>')+
-      (results?'<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="reopen">제출 되돌리기</button></nav>':'');
+      '<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="print">인쇄용 PDF</button>'+(results?'<button type="button" class="wb-btn" data-wb="reopen">제출 되돌리기</button>':'')+'</nav>';
   }
   async function change(action,message){
     if(busy)return;busy=true;error='';
@@ -264,6 +286,7 @@ export function mountWorkbookReview(el,ids,deps){
     const act=b.dataset.wb;
     if(act==='filter'){filter=b.dataset.value;draw();}
     if(act==='extra')deps.openExtra?.(b.dataset.id);
+    if(act==='print')printWorkbooks([data]);
     if(act==='mark')change({type:'workbook.mark',questionId:b.dataset.id,correct:Boolean(b.dataset.value)},'정정했습니다. 점수와 추가문항도 맞췄습니다.');
     if(act==='reopen'){
       if(!armed){armed=true;b.textContent='한 번 더 누르면 학생이 다시 풀 수 있습니다';return;}

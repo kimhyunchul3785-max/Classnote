@@ -1,6 +1,6 @@
 import {occurrences, nextLesson, report, belongsToAssignment} from '/domain.mjs';
 import {createChat,mountChat} from '/chat.mjs';
-import {mountWorkbookReview} from '/workbook-view.mjs';
+import {mountWorkbookReview,printWorkbooks} from '/workbook-view.mjs';
 import {esc,nowK,today,addDays,dateLabel,phoneLabel,kindLabel,studentName,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workbookForm,workLabel,recordForm,slotForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
 
 const paths={
@@ -253,7 +253,7 @@ export function mountTeacher(root,ctx) {
   function assignmentModal(a){
     if(!a)return;const s=state(),sts=s.students.filter(st=>belongsToAssignment(s,a,st)).sort(localSort);
     const rows=sts.length?sts.map((st,i)=>{if(a.workbook)return '<div class="ct-person-record">'+avatar(st.name,i)+'<div><b>'+esc(st.name)+'</b><small>'+esc(workbookStatus(a,st))+'</small></div>'+btn('답안 보기','record',{id:a.id,student:st.id},'ct-btn ct-small')+'</div>';const r=s.records.find(x=>x.assignmentId===a.id&&x.studentId===st.id);return '<div class="ct-person-record">'+avatar(st.name,i)+'<div><b>'+esc(st.name)+'</b><small>'+esc(r?(r.completed?(a.kind==='exam'?'응시':'완료'):(a.kind==='exam'?'미응시':'미완료'))+' · '+(r.score==null?'미채점':r.score+'점'+(r.published?' · 공개':' · 비공개')):'기록 없음')+'</small></div>'+btn('기록 입력','record',{id:a.id,student:st.id,return:'assignment'},'ct-btn ct-small')+'</div>';}).join(''):makeEmpty('배정된 학생이 없습니다.');
-    openModal('과제·시험 상세','<div class="ct-modal-title">'+pill(workLabel(a),'green')+'<h3>'+esc(a.title)+'</h3><p>'+esc(targetLabel(s,a)+' · '+a.maxScore+'점 만점')+'</p></div><div class="ct-read-lines">'+metadata('clock',a.due.replace('T',' ')+' 마감')+'</div>'+(a.description?'<p class="ct-help">'+esc(a.description)+'</p>':'')+'<h4 class="ct-subhead">학생별 학습 기록</h4>'+rows,btn('과제 정보 수정','assignment-edit',{id:a.id},'ct-btn','pencil'));
+    openModal('과제·시험 상세','<div class="ct-modal-title">'+pill(workLabel(a),'green')+'<h3>'+esc(a.title)+'</h3><p>'+esc(targetLabel(s,a)+' · '+a.maxScore+'점 만점')+'</p></div><div class="ct-read-lines">'+metadata('clock',a.due.replace('T',' ')+' 마감')+'</div>'+(a.description?'<p class="ct-help">'+esc(a.description)+'</p>':'')+'<h4 class="ct-subhead">학생별 학습 기록</h4>'+rows,(a.workbook?.stage==='main'?btn('학생별 추가문항 PDF','workbook-print',{id:a.id},'ct-btn','book'):'')+btn('과제 정보 수정','assignment-edit',{id:a.id},'ct-btn','pencil'));
   }
   function slotModal(sl){
     if(!sl)return;const s=state(),bs=s.bookings.filter(b=>b.slotId===sl.id);
@@ -299,6 +299,13 @@ export function mountTeacher(root,ctx) {
     }
     if(a==='assignment-new'){showForm(assignmentForm(state(),student));return;}
     if(a==='workbook-new'){showForm(workbookForm(state(),ctx.workbooks,student),()=>assignmentModal(find('assignments',ctx.lastResult?.id)));return;}
+    if(a==='workbook-print'){
+      // 이 워크북에서 추가문항을 받은 학생마다 한 부씩, 학생별로 쪽을 나눠 인쇄한다.
+      const s=state(),list=s.assignments.filter(x=>x.workbook?.parentId===id).sort((x,y)=>studentName(s,x.targetId).localeCompare(studentName(s,y.targetId),'ko'));
+      if(!list.length){notify('아직 추가문항이 배정된 학생이 없습니다.');return;}
+      Promise.all(list.map(x=>ctx.openWorkbook({assignmentId:x.id,studentId:x.targetId}))).then(printWorkbooks,e=>notify(e?.message||'인쇄할 내용을 불러오지 못했습니다.'));
+      return;
+    }
     if(a==='assignment'){assignmentModal(find('assignments',id));return;}
     if(a==='assignment-edit'){const ass=find('assignments',id);showForm(assignmentForm(state(),null,ass),()=>assignmentModal(find('assignments',id)));return;}
     if(a==='record'){const ass=find('assignments',id);if(ass?.workbook){workbookModal(ass,student,ass.workbook.parentId);return;}if(ass)showForm(recordForm(state(),ass,student),d.return==='assignment'?()=>assignmentModal(find('assignments',id)):undefined);return;}
