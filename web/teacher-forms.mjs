@@ -8,6 +8,7 @@ export const addDays = (d,n) => { const t = new Date(d+'T00:00:00Z'); t.setUTCDa
 export const dateLabel = (d,weekday = true) => new Date(d+'T00:00:00+09:00').toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',...(weekday?{weekday:'short'}:{})});
 export const phoneLabel = v => String(v || '').replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3');
 export const kindLabel = k => ({online:'앱 제출',paper:'종이 과제',exam:'시험'}[k] || '과제');
+export const workLabel = a => a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):kindLabel(a.kind);
 export const studentName = (s,id) => s.students.find(x=>x.id===id)?.name || '학생';
 export const targetLabel = (s,o) => o.targetType==='class'? o.targetId : studentName(s,o.targetId)+' · 개인';
 export const bookingStatus = status => ({pending:'확정 대기',confirmed:'확정',cancelled:'취소'}[status] || '');
@@ -44,7 +45,10 @@ export function changeLessonForm(o) {
   return {title:'이 회차 일정 변경',button:'변경 저장',body:'<div class="ct-form-context"><b>'+esc(o.title)+'</b><span>'+esc(dateLabel(o.date)+' · '+o.start+'–'+o.end)+'</span></div>'+field('변경할 날짜',input('date',o.date,'date','required'))+two(field('시작 시간',input('start',o.start,'time','required')),field('종료 시간',input('end',o.end,'time','required')))+field('장소',input('place',o.place,'text','required maxlength="120"')),...actionMaker(f=>({type:'lesson.change',lessonId:o.lessonId,originalDate:o.originalDate,cancelled:false,...f}))};
 }
 export function assignmentForm(s,studentId,o={}) {
-  return {title:o.id?'과제·시험 수정':'과제·시험 등록',button:'저장',body:target(s,studentId,o)+two(field('종류',select('kind',[['online','앱 제출 과제'],['paper','종이 과제'],['exam','시험']],o.kind||'online')),field('만점',input('maxScore',o.maxScore??100,'number','required min="0.01" step="any"')))+field('제목',input('title',o.title,'text','required maxlength="150" placeholder="예: 6강 어휘 테스트"'))+field('마감 일시',input('due',o.due||addDays(today(),3)+'T23:59','datetime-local','required'))+field('안내 <small>선택</small>',area('description',o.description,'maxlength="5000"')),...actionMaker(f=>({type:'assignment.save',...(o.id?{id:o.id}:{}),...convertTarget(f),kind:f.kind,title:f.title,due:f.due,maxScore:Number(f.maxScore),description:f.description}))};
+  return {title:o.id?'과제·시험 수정':'과제·시험 등록',button:'저장',body:target(s,studentId,o)+(o.workbook?input('kind',o.kind,'hidden')+input('maxScore',o.maxScore,'hidden'):two(field('종류',select('kind',[['online','앱 제출 과제'],['paper','종이 과제'],['exam','시험']],o.kind||'online')),field('만점',input('maxScore',o.maxScore??100,'number','required min="0.01" step="any"'))))+field('제목',input('title',o.title,'text','required maxlength="150" placeholder="예: 6강 어휘 테스트"'))+field('마감 일시',input('due',o.due||addDays(today(),3)+'T23:59','datetime-local','required'))+field('안내 <small>선택</small>',area('description',o.description,'maxlength="5000"')),...actionMaker(f=>({type:'assignment.save',...(o.id?{id:o.id}:{}),...convertTarget(f),kind:f.kind,title:f.title,due:f.due,maxScore:Number(f.maxScore),description:f.description}))};
+}
+export function workbookForm(s,books,studentId) {
+  return {title:'워크북 배정',button:'워크북 배정',body:field('워크북',select('workbookId',books.map(b=>[b.id,b.title+' · '+b.total+'문항']),books[0]?.id,'required'))+target(s,studentId)+field('마감 일시',input('due',addDays(today(),7)+'T23:59','datetime-local','required'))+two(field('틀린 문항 하나에 추가문항',select('perWrong',[['1','1개까지'],['2','2개까지'],['3','3개까지']],'2')),field('추가문항 마감',select('extraDays',[['1','제출 다음 날'],['2','제출 2일 뒤'],['3','제출 3일 뒤'],['5','제출 5일 뒤'],['7','제출 7일 뒤']],'3')))+'<p class="ct-help">학생이 제출하면 바로 채점하고, 틀린 문항에 맞는 추가문항을 그 학생의 과제로 배부합니다.</p>',...actionMaker(f=>({type:'workbook.assign',workbookId:f.workbookId,...convertTarget(f),due:f.due,perWrong:Number(f.perWrong),extraDays:Number(f.extraDays)}))};
 }
 export function recordForm(state,ass,studentId) {
   const rec=state.records.find(r=>r.assignmentId===ass.id && r.studentId===studentId);

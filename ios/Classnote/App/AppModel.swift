@@ -47,6 +47,9 @@ enum Sheet: Identifiable, Equatable {
 }
 
 /// App state and server sync for the signed-in (or demo) student. Mirrors MainActivity + NativeAuth on Android.
+/// 화면에 열려 있는 워크북 과제.
+struct WorkbookLink: Identifiable { let id: String }
+
 @MainActor
 final class AppModel: ObservableObject {
     enum Screen: Equatable { case auth, starting, failed(String), home, teacher }
@@ -67,6 +70,7 @@ final class AppModel: ObservableObject {
     @Published var minute = NativeData.now()   // re-renders time-based labels once a minute
     @Published var sheet: Sheet?
     @Published var chatOpen = false
+    @Published var workbook: WorkbookLink?
     @Published var toast: String?
 
     // Auth screen
@@ -143,7 +147,7 @@ final class AppModel: ObservableObject {
     private func clearIdentity() {
         generation += 1
         reading = false; changing = false; stale = false
-        sheet = nil; chatOpen = false
+        sheet = nil; chatOpen = false; workbook = nil
         unread = 0; unreadCheckedAt = .distantPast
         state = [:]; studentId = ""; enrollment = nil; demo = false
         version = -1
@@ -337,7 +341,20 @@ final class AppModel: ObservableObject {
         reportFilter = ["scores", "missing"].contains(filter) ? filter : "all"
         go(.report)
     }
-    func openTask(_ id: String) { if !pending { sheet = .task(id) } }
+    func openTask(_ id: String) {
+        guard !pending else { return }
+        // 워크북과 추가문항의 풀이·채점은 학생 웹 화면을 그대로 쓴다.
+        if let task = NativeData.byId(state, "assignments", id), !task["workbook"].isNull {
+            if demo || changing { return }
+            sheet = nil
+            workbook = WorkbookLink(id: id)
+        } else { sheet = .task(id) }
+    }
+    func closeWorkbook() {
+        guard workbook != nil else { return }
+        workbook = nil
+        Task { await sync(initial: false) }
+    }
     func openBooking(_ id: String) { if !pending { sheet = .booking(id) } }
     func openChat() {
         guard screen == .home, !pending, !changing else { return }

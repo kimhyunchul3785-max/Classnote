@@ -878,6 +878,8 @@ final class LearningScreens {
     }
 
     private static String kind(JSONObject task) {
+        JSONObject workbook = task.optJSONObject("workbook");
+        if (workbook != null) return "extra".equals(workbook.optString("stage")) ? "추가문항" : "워크북";
         switch (task.optString("kind")) {
             case "paper": return "종이 과제";
             case "exam": return "시험";

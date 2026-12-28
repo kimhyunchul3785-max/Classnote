@@ -2,18 +2,20 @@ import {mountTeacher} from './teacher.mjs';
 import {mountStudent} from './student.mjs';
 import {mountAuth} from './auth.mjs';
 import {createDemoState,DEMO_STUDENT_ID} from './demo.mjs';
-import {applyAction,projectState,kstDateTime,emptyState} from './domain.mjs';
+import {applyAction,projectState,openWorkbook,kstDateTime,emptyState} from './domain.mjs';
+import {WORKBOOKS} from './workbook.mjs';
+import {addDemoWorkbook,demoLibrary,DEMO_WORKBOOKS} from './demo-workbook.mjs';
 
 const host=document.getElementById('app');
 const params=new URL(location.href).searchParams;
 const requested=params.get('view');
 let stage=null, repaint=null, teardown=null, root=null, refreshBusy=false;
-const demoKey='classnote-demo-4-'+kstDateTime().slice(0,10);
+const demoKey='classnote-demo-5-'+kstDateTime().slice(0,10);
 let example;
 function demoState(){
   if(example)return example;
   try {const saved=sessionStorage.getItem(demoKey); if(saved)example=JSON.parse(saved);}catch{}
-  return example??=createDemoState();
+  return example??=addDemoWorkbook(createDemoState());
 }
 async function api(path,body) {
   let response;
@@ -80,6 +82,8 @@ async function getEnrollments(ctx){
 function mount(payload,demo,requests=[]){
   reset();
   const ctx={...payload,demo,enrollments:requests,api,embedChat:params.get('chat')==='1'&&payload.actor.role==='student',
+    embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?params.get('workbook')||'':'',workbooks:demo?DEMO_WORKBOOKS:WORKBOOKS,
+    async openWorkbook(body){return demo?structuredClone(openWorkbook(demoState(),ctx.actor,body,demoLibrary)):api('workbook/open',body);},
     async requestLink(){
         const result=await api('auth/enroll',{phone:ctx.pendingEnrollment.phone});
         if(result.status==='ready'){await openLive(await api('state'));return;}
@@ -91,7 +95,7 @@ function mount(payload,demo,requests=[]){
       if(ctx.pendingEnrollment)throw new Error('본인 확인 후 수업 기록을 이용할 수 있습니다.');
       if(demo){
         const raw=structuredClone(demoState());
-        const res=applyAction(raw,ctx.actor,action);
+        const res=applyAction(raw,ctx.actor,action,Date.now(),demoLibrary);
         example=raw;
         try{sessionStorage.setItem(demoKey,JSON.stringify(raw));}catch{}
         ctx.lastResult={id:res.id};ctx.state=projectState(raw,ctx.actor);return ctx.state;
@@ -122,7 +126,7 @@ function mount(payload,demo,requests=[]){
 }
 async function refresh(){
   const ctx=stage;
-  if(!ctx || ctx.demo||ctx.embedChat||document.hidden||refreshBusy)return;
+  if(!ctx || ctx.demo||ctx.embedChat||ctx.embedWorkbook||document.hidden||refreshBusy)return;
   refreshBusy=true;
   try{
     if(ctx.pendingEnrollment){await checkPending(ctx,true);return;}
