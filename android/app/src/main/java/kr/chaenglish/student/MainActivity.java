@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     JSONObject state = new JSONObject();
     String studentId = "";
     boolean demo;
-    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT, TEACHER }
+    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT, WORKBOOK, TEACHER }
     private Screen screen;
     private NativeApi api;
     private NativeAuth auth;
@@ -260,6 +260,22 @@ public final class MainActivity extends Activity {
         screen = Screen.HOME;
         renderHome(false);
         checkUnread(true);
+    }
+    /** 워크북과 추가문항: 풀이와 채점은 학생 웹 화면을 쓰고, 닫으면 과제 목록을 새로 받는다. */
+    void openWorkbook(String assignmentId) {
+        if (screen != Screen.HOME || demo || pending() || changing) return;
+        if (menu != null) { menu.dismiss(); menu = null; }
+        if (work != null) work.dismiss();
+        screen = Screen.WORKBOOK;
+        chat = new ChatScreen(this, assignmentId);
+        attach(chat.build(false, api.sessionCookie(), this::closeWorkbook));
+    }
+    void closeWorkbook() {
+        if (screen != Screen.WORKBOOK) return;
+        if (chat != null) { chat.dispose(); chat = null; }
+        screen = Screen.HOME;
+        renderHome(false);
+        sync(false);
     }
     private void sync(boolean initial) {
         if (reading || changing) return;
@@ -578,6 +594,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (screen == Screen.CHAT) { closeChat(); return; }
+        if (screen == Screen.WORKBOOK) { closeWorkbook(); return; }
         if (screen == Screen.TEACHER && teacher != null && teacher.back()) return;
         if (screen == Screen.HOME && !currentTab.equals("today")) { tab("today"); return; }
         super.onBackPressed();

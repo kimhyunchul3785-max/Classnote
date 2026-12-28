@@ -1,5 +1,5 @@
 import {normalizePhone} from '../lib/domain.mjs';
-import {mutate,view} from './store.mjs';
+import {mutate,view,workbook} from './store.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {chatToken,chatUnread,messagesList,messageSend,messageRead,messageInbox} from './chat.mjs';
 
@@ -99,6 +99,7 @@ async function route(req,env) {
   }
   const auth=await getSession(req,db);
   if(api==='action')return json(await mutate(db,auth.actor,body,auth));
+  if(api==='workbook/open')return json(await workbook(db,auth.actor,body));
   if(api==='chat/token')return json(await chatToken(db,env,auth.actor,body));
   if(api==='chat/unread')return json(await chatUnread(db,env,auth.actor));
   if(api==='chat/messages')return json(await messagesList(db,auth.actor,body));

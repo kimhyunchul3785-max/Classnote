@@ -1,4 +1,5 @@
-import { emptyState, projectState, applyAction } from '../lib/domain.mjs';
+import { emptyState, projectState, applyAction, openWorkbook } from '../lib/domain.mjs';
+import { library } from './workbooks/index.mjs';
 
 export async function snapshot(db) {
   // One SQL statement reads the revision and every entity at the same SQLite snapshot.
@@ -15,6 +16,10 @@ export async function view(db, actor) {
   const {state,version} = await snapshot(db);
   return {actor,version,state:projectState(state,actor)};
 }
+export async function workbook(db, actor, body) {
+  const {state,version} = await snapshot(db);
+  return {version,...openWorkbook(state,actor,body,library)};
+}
 const invalid = (message,status) => Object.assign(new Error(message),{status});
 
 export async function mutate(db, actor, action, auth) {
@@ -25,7 +30,7 @@ export async function mutate(db, actor, action, auth) {
     for (const [kind,list] of Object.entries(state)) {
       for (const row of list) before.set(kind+':'+row.id,JSON.stringify(row));
     }
-    const result = applyAction(state,actor,action,Date.now());
+    const result = applyAction(state,actor,action,Date.now(),library);
     // NOT NULL aborts the whole batch if a concurrent writer already committed this revision.
     const statements = [db.prepare('INSERT INTO class_clock(id,rev) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET rev=CASE WHEN rev=? THEN excluded.rev ELSE NULL END').bind(version+1,version)];
     if (actor.role === 'student') {
@@ -37,7 +42,13 @@ export async function mutate(db, actor, action, auth) {
       for (const row of list) {
         const payload = JSON.stringify(row);
         if (before.get(kind+':'+row.id)!==payload) edits.push({kind,id:row.id,payload});
+        before.delete(kind+':'+row.id);
       }
+    }
+    // Whatever the action dropped from the state is removed in the same transaction.
+    for (const key of before.keys()) {
+      const at = key.indexOf(':');
+      statements.push(db.prepare('DELETE FROM class_entries WHERE kind=? AND id=?').bind(key.slice(0,at),key.slice(at+1)));
     }
     for(let i=0;i<edits.length;i+=30){
       statements.push(db.prepare("INSERT INTO class_entries(kind,id,payload) SELECT json_extract(value,'$.kind'),json_extract(value,'$.id'),json_extract(value,'$.payload') FROM json_each(?) WHERE 1 ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload").bind(JSON.stringify(edits.slice(i,i+30))));

@@ -268,18 +268,58 @@ struct ChatView: View {
     }
 }
 
+/// 워크북 풀이와 채점 결과. The student web page is shown so grading and extras match the web exactly.
+struct WorkbookView: View {
+    @EnvironmentObject var app: AppModel
+    let assignmentId: String
+    @State private var page = PageHandle()
+    @State private var closing = false
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                RoundIconButton(icon: .back, label: "뒤로", iconSize: 22) { close() }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("워크북").strong(16).foregroundStyle(Palette.ink)
+                    Text("제출하면 바로 채점하고 추가문항을 받아요").style(12).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 10).padding(.trailing, 16).padding(.vertical, 8)
+            StreamChatPage(query: [URLQueryItem(name: "workbook", value: assignmentId)], page: page)
+        }
+        .background(Palette.bg.ignoresSafeArea())
+    }
+
+    /// 방금 쓴 답까지 서버에 저장한 뒤 닫는다. 연결이 느리면 2초 뒤에 그대로 닫는다.
+    private func close() {
+        if closing { return }
+        closing = true
+        page.web?.callAsyncJavaScript("if (window.cnSaveWorkbook) { await window.cnSaveWorkbook(); } return true;",
+                                      arguments: [:], in: nil, in: .page) { _ in app.closeWorkbook() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { app.closeWorkbook() }
+    }
+}
+
+final class PageHandle { weak var web: WKWebView? }
+
 /// Stream mode: the Classnote student web messenger, with only this app's session cookie for the same host.
 struct StreamChatPage: UIViewRepresentable {
+    var query = [URLQueryItem(name: "chat", value: "1")]
+    var page: PageHandle?
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: .zero, configuration: config)
+        page?.web = web
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = UIColor(Palette.bg)
-        let url = URL(string: "https://\(API.host)/?view=student&chat=1")!
+        var parts = URLComponents(string: "https://\(API.host)/")!
+        parts.queryItems = [URLQueryItem(name: "view", value: "student")] + query
+        let url = parts.url!
         if let session = AppModel.sharedAPI.sessionCookie,
            let cookie = HTTPCookie(properties: [.name: session.name, .value: session.value, .domain: API.host, .path: "/",
                                                 .secure: "TRUE", HTTPCookiePropertyKey("HttpOnly"): "TRUE"]) {

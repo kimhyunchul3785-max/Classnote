@@ -202,7 +202,7 @@ struct BookingSheet: View {
                 if !b["comment"].string.isEmpty { Field(label: "선생님 코멘트", value: b["comment"].string) }
                 let followup = b["followupAssignmentId"].string
                 if let linked = NativeData.byId(app.state, "assignments", followup) {
-                    Button("후속 과제  ·  " + linked["title"].string) { app.sheet = .task(followup) }
+                    Button("후속 과제  ·  " + linked["title"].string) { app.openTask(followup) }
                         .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
                 }
             }

@@ -71,6 +71,8 @@ final class WorkScreens {
 
     private static String kindName(JSONObject task) {
         if (isExam(task)) return "시험";
+        JSONObject workbook = task.optJSONObject("workbook");
+        if (workbook != null) return "extra".equals(workbook.optString("stage")) ? "추가문항" : "워크북";
         if ("paper".equals(value(task, "kind"))) return "종이 과제";
         return "앱 제출 과제";
     }
@@ -387,6 +389,7 @@ final class WorkScreens {
         if (a.pending()) return;
         JSONObject task = lookup("assignments", id);
         if (task == null) { a.toast("과제를 찾을 수 없어요."); return; }
+        if (task.optJSONObject("workbook") != null) { a.openWorkbook(id); return; }
         JSONObject record = recordFor(task);
         String clock = NativeData.now();
         Panel sheet = new Panel(value(task, "title"));

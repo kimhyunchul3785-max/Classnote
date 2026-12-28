@@ -21,6 +21,7 @@ import android.widget.TextView;
  * 질문 메신저. The conversation itself runs on Stream Chat inside the Classnote student web page
  * (?view=student&chat=1), so the app does not keep its own messaging system. The WebView only
  * receives this app's own session cookie for the Classnote host, and the cookie is wiped on close.
+ * 워크북(?view=student&workbook=<과제 id>)도 같은 틀에서 열어 웹과 같은 풀이·채점 화면을 쓴다.
  */
 final class ChatScreen {
     private final MainActivity app;
@@ -28,7 +29,11 @@ final class ChatScreen {
     private WebView web;
     private boolean failed;
 
-    ChatScreen(MainActivity app) { this.app = app; this.ui = app.ui; }
+    private final String workbook;
+
+    ChatScreen(MainActivity app) { this(app, ""); }
+    /** workbook: the assignment to open, or "" for the messenger. */
+    ChatScreen(MainActivity app, String workbook) { this.app = app; this.ui = app.ui; this.workbook = workbook; }
 
     @SuppressLint("SetJavaScriptEnabled")
     View build(boolean demo, String sessionCookie, Runnable close) {
@@ -44,17 +49,20 @@ final class ChatScreen {
         back.setOnClickListener(v -> close.run());
         top.addView(back, ui.dp(44), ui.dp(44));
         ui.gap(top, 10);
+        boolean book = !workbook.isEmpty();
         TextView avatar = ui.text("차", 14, Ui.WHITE, true);
         avatar.setGravity(Gravity.CENTER);
         avatar.setBackground(ui.bg(Ui.BLACK, Ui.PILL, 0));
-        top.addView(avatar, ui.dp(38), ui.dp(38));
-        ui.gap(top, 10);
+        if (!book) {
+            top.addView(avatar, ui.dp(38), ui.dp(38));
+            ui.gap(top, 10);
+        }
         LinearLayout names = ui.column();
-        TextView title = ui.text("차현종 선생님", 16, Ui.BLACK, true);
+        TextView title = ui.text(book ? "워크북" : "차현종 선생님", 16, Ui.BLACK, true);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         names.addView(title);
         ui.gap(names, 3);
-        names.addView(ui.text(demo ? "체험 대화 · 실제로 전송되지 않아요" : "수업·과제 질문을 남기면 확인 후 답장해요", 12, Ui.MUTED, false));
+        names.addView(ui.text(book ? "제출하면 바로 채점하고 추가문항을 받아요" : demo ? "체험 대화 · 실제로 전송되지 않아요" : "수업·과제 질문을 남기면 확인 후 답장해요", 12, Ui.MUTED, false));
         top.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         frame.addView(top, -1, -2);
 
@@ -70,7 +78,7 @@ final class ChatScreen {
         settings.setSupportMultipleWindows(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
         ProgressBar spinner = new ProgressBar(app);
-        TextView error = ui.text("메신저를 열지 못했어요.\n인터넷 연결을 확인한 뒤 다시 열어 주세요.", 14, Ui.MUTED, false);
+        TextView error = ui.text((book ? "워크북을" : "메신저를") + " 열지 못했어요.\n인터넷 연결을 확인한 뒤 다시 열어 주세요.", 14, Ui.MUTED, false);
         error.setGravity(Gravity.CENTER);
         error.setVisibility(View.GONE);
         web.setWebViewClient(new WebViewClient() {
@@ -105,7 +113,7 @@ final class ChatScreen {
         cookies.setAcceptThirdPartyCookies(web, false);
         if (!demo && !sessionCookie.isEmpty()) cookies.setCookie(origin, sessionCookie + "; Path=/; Secure; HttpOnly");
         cookies.flush();
-        web.loadUrl(origin + "/?view=student&chat=1" + (demo ? "&demo=1" : ""));
+        web.loadUrl(origin + "/?view=student&" + (book ? "workbook=" + Uri.encode(workbook) : "chat=1") + (demo ? "&demo=1" : ""));
         return frame;
     }
 

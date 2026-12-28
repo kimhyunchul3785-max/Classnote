@@ -71,6 +71,19 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 - 웹이 학생 보기(`view=student`, 로그인 화면의 ‘학생’ 탭이나 선생님 체험의 ‘학생 화면 체험’)로 바뀌면 앱은 선생님 모드를 끝내고 네이티브 학생 로그인(또는 `demo=1`이면 학생 체험)으로 돌아간다. 웹은 `history.replaceState`로 보기를 바꾸므로 Android는 `doUpdateVisitedHistory`, iOS는 `WKWebView.url` 관찰로 감지한다.
 - 코드: `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift`. 운영 사이트를 그대로 쓰므로 선생님 웹을 고치면 앱에도 바로 반영된다.
 
+### 워크북 자동 채점과 추가문항 배부 (2026-12-28 추가)
+
+- 선생님은 ‘과제·점수’나 학생 상세의 ‘워크북 배정’에서 주차 워크북을 반 또는 학생에게 배정한다. 학생이 답을 제출하면 바로 채점되고, 틀린 문항에 맞는 추가문항이 그 학생의 개인 과제로 생긴다. 기존 과제 구조를 쓰므로 목록·수행률·마감이 앱과 웹에 그대로 반영된다.
+- **배부 규칙**(`planExtras`): 본 워크북은 지문 01~10(50문항)이다. 틀리면 정답해설에 적힌 개념(같은 방향, 재진술 등)이 같은 지문 11~20의 추가문항을 오답 하나당 `perWrong`개까지 준다. 이 구분은 선생님이 정했다(2026-12-28). 같은 추가문항은 한 번만 준다.
+- **화면의 초점**(2026-12-28 선생님 요청): 본 워크북 화면은 답 입력·제출·채점이 먼저다. 지문은 접혀 있고 ‘지문 보기’로 편다(추가문항은 박스·밑줄 표시 때문에 펼쳐 둔다). 추가문항에는 문항마다 ‘배정 이유’(어느 오답, 어떤 개념, 무엇을 연습하는지)를 학생·선생님 화면에 보여 준다. 이유는 `extraReasons`가 개념 분류와 `guides`(개념별 한 줄 안내, 초안)로 만든다. 실시간 AI 호출은 없다.
+- **인쇄용 PDF**: `printWorkbooks`가 브라우저 인쇄 창을 연다(‘PDF로 저장’). 과제 상세의 ‘학생별 추가문항 PDF’는 추가문항을 받은 학생마다 한 부씩 쪽을 나눠 인쇄하고, 답안 보기와 학생 웹에도 ‘인쇄용 PDF’가 있다. 정답·해설은 인쇄하지 않는다. 앱 안 화면(WebView)에서는 인쇄가 되지 않아 버튼을 숨긴다.
+- 우리말 답과 철자가 한두 글자 다른 답은 ‘확인 필요’로 표시한다. 선생님이 맞음/틀림을 정정하면 점수와 아직 제출하지 않은 추가문항이 함께 다시 맞춰진다. 이미 제출한 추가문항은 남는다. 본 워크북 점수는 월간 평균에 들어가고, 추가문항은 수행률에만 들어간다.
+- **정답은 서버에만 둔다.** 문항·정답은 `server/workbooks/week1.mjs`, 지문은 `week1-text.mjs`에 있고 `workbook/open`이 제출 전에는 정답을 빼고 내려보낸다. `lib/`와 `web/`은 공개 파일이므로 교재 내용을 넣지 않는다. 체험용 워크북(`lib/demo-workbook.mjs`)은 따로 만든 짧은 글이다.
+- 1주차 추가문항(11~20)의 정답과 개념 분류는 교재에 없어 지문을 근거로 만든 초안이다(`draft:true`, 화면에 ‘정답 초안’). 선생님이 확인하면 표시를 지운다.
+- 새 주차 추가: `server/workbooks/`에 같은 형식의 파일을 만들고 `server/workbooks/index.mjs`와 `lib/workbook.mjs`의 `WORKBOOKS`에 등록한다. `test/workbook.test.mjs`가 모범답안이 채점을 통과하는지, 영어 정답이 지문에 그대로 있는지 검사한다.
+- Android·iPhone 앱은 과제에서 워크북을 누르면 질문 메신저처럼 `/?view=student&workbook=<과제 id>`를 앱 안에서 연다. 웹 서버에 새 코드가 배포되어야 동작한다. 예전 앱(2.2.0 이하)에서 일반 답안으로 제출하면 최신 앱이나 학생 웹을 쓰라는 안내가 나온다.
+- 액션: `workbook.assign`·`workbook.mark`·`workbook.reopen`(선생님), `workbook.draft`·`workbook.submit`(학생).
+
 ## 3. 소스 구조와 변경 위치
 
 | 작업 | 먼저 볼 파일 | 함께 확인할 부분 |
@@ -83,6 +96,7 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 | 데이터베이스 | `drizzle/0000_classnote.sql`부터 `0002_signup_clients.sql`까지 | 운영은 Worker + D1의 `DB` 바인딩을 사용한다. 로컬 개발은 임시 SQLite이고 재시작하면 초기화된다. |
 | 샘플·테스트 | `lib/demo.mjs`, `test/`, `android/qa/` | 웹 체험은 브라우저 탭에, 앱 체험은 해당 기기에 저장한다. 두 체험 데이터는 각각 독립적이다. |
 | 앱 안의 선생님 화면 | `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift` | 선생님 모드 기억, 학생 보기로 바뀔 때 네이티브 복귀 |
+| 워크북·추가문항 | `lib/workbook.mjs`, `server/workbooks/`, `web/workbook-view.mjs`, `lib/domain.mjs` | 정답 비공개, 배부 규칙, 정정 시 점수·추가문항 동기화 |
 | 질문 메신저 | `web/chat.mjs`, `server/chat.mjs`, `android/.../ChatScreen.java` | 학생별 대화 범위, 안 읽은 수, Stream 키 유무에 따른 전환 |
 | 학생용 iOS (iPhone·iPad) | `ios/` (README.md 참고) | SwiftUI, `ios/Classnote/Core`가 NativeData·NativeDemo의 Swift 판. 규칙 변경 시 `ios/qa/` 일치 검사도 돌린다. 빌드는 `.github/workflows/ios.yml`(GitHub macOS). |
 | 웹 빌드·APK 다운로드 | `scripts/build.mjs`, `scripts/assets.mjs`, `server/site.mjs`, `web/Classnote-Native-2.0.0.apk` | 운영 다운로드는 APK MIME 타입과 첨부 파일명을 반환한다. 차기 APK 이름을 바꾸면 빌드 자산 목록·Git 예외·배포 링크도 맞춘다. |
