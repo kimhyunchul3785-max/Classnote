@@ -1,5 +1,5 @@
-// 대의파악 1주차 워크북: 본 문항(01~10 서술·선택, 11~20 객관식)과 추가문항(11~20 단계별 문항).
-// 01~10과 11~20 객관식의 정답·해설·개념은 선생님의 정답해설 PDF를 따른다.
+// 대의파악 1주차 워크북: 본 문항은 지문 01~10이고, 지문 11~20은 01~10의 오답에 맞춰 배정하는 추가문항이다.
+// 01~10의 정답·해설·개념은 선생님의 정답해설 PDF를 따른다. 워크북 PDF의 11~20 객관식 10문항은 싣지 않았다.
 // 추가문항 11~20의 정답과 개념은 PDF에 없어 지문을 근거로 작성한 초안이다(draft:true). 선생님이 확인하면 draft를 지운다.
 //
 // 영어 정답 표기: [ ] 안은 써도 안 써도 정답, [?a b]는 정답으로 받되 모범답안에는 보이지 않음, [...a b c]는 앞에서부터 일부만 써도 정답.
@@ -85,20 +85,6 @@ const main=[
  choice('10-7',RESTATE,SUMMARY,abc([['frozen','authentic','interconnected'],['flexible','contemporary','isolated'],['evolving','commercial','competitive'],['adaptable','imagined','unequal'],['trapped','artificial','divided']]),1,'(A) frozen: a cage model. (B) authentic: a former or prevailing authenticity. (C) interconnected: part of the same social fabric.',{box:'While tourism brings both progress and cultural change to indigenous peoples, expecting them to remain (A) ________ in an (B) ________ past for tourists’ enjoyment is unrealistic in an (C) ________ world.'}),
 ];
 
-// 11~20 객관식. 틀리면 같은 지문의 추가문항으로 이어진다.
-const objective=[
- ['11',5,['Why Do Sitcoms Criticize Progressive Ideas?','Acceptability of Humour in Multicultural Society','The Decline of U.S. Sitcoms along with Social Change','Production Costs: Why TV Commercials Are Necessary','Humour in Sitcoms Helps Acceptance of Progressive Values']],
- ['12',5,['features of music playlists appealing to international audiences','influence of advertisers on radio audiences’ musical preferences','difficulties of increasing audience size in radio music programmes','necessity of satisfying listeners’ diverse needs in the radio business','outcome of music radio businesses’ attempts to attract large audiences']],
- ['13',5,['benefits of recreational ocean fishing','ways to maintain marine biodiversity','potential value of the ocean for ecotourism','contribution of ocean farming to food supply','human influence on the spread of invasive species']],
- ['14',2,['steps to make public information accessible to customers','benefits of publicizing information to ensure free choices','strategies for companies to increase profits in a free market','necessities of identifying and analyzing current industry trends','effects of diversified markets on reasonable customer choices']],
- ['15',4,['relationship between play types and emotional stability','reasons for identifying with imaginary characters in childhood','ways of helping adolescents develop good reading habits','continued engagement in altered forms of play after childhood','effects of narrative structures on readers’ imaginations']],
- ['16',1,['lead us to music selected to suit our respective tastes','enable us to build connections with other listeners','encourage us to request frequent updates for algorithms','motivate us to search for talented but unknown musicians','make us ignore our preferences for particular music genres']],
- ['17',2,['being released from the need to be efficient','being kept from intellectual overconsumption','being motivated to compete with machine thinking','being ready to use up all of our math skills','being trained to think faster than computers']],
- ['18',3,['perceptions of self-growth vary from person to person','your self-confidence is an outcome of constant effort','the pride you take in your achievement is unreliable','performance comparison to partners is demotivating','ambitious goals help you improve performance']],
- ['19',5,['the employee being criticized for being silent','the peacemaker who pursues non‐violent solutions','the negotiator who looks for a mutual understanding','the subordinate who wants to get attention from the boss','the person who gets the blame for reporting unpleasant news']],
- ['20',1,['use writing as a means of reflecting on oneself','build one’s identity by reading others’ diaries','exchange feedback in the process of writing','create an alternate ego to present to others','develop topics for writing about selfhood']],
-].map(([no,answer,choices])=>choice(no,[],passages[no].heading,choices,answer,'이 지문의 추가문항에서 근거를 한 단계씩 다시 찾아 보세요.'));
-
 const d={draft:true};
 const extra=[
  find('11-1',SAME,'윗글에서 박스 친 표현과 문맥상 같은 방향(=)의 표현을 모두 찾아 쓰시오.',2,[en('','[?one or more of] these developments'),en('','[?encourage acceptance of] [a] more pluralistic and tolerant society')],'진보적 가치 = 3번 문장의 these developments = 5번 문장의 더 다원적이고 관용적인 사회.',d),
@@ -134,20 +120,10 @@ const extra=[
  find('20-3',[RESTATE,VERBAL],'밑줄 친 표현의 재진술에 해당하는 표현을 2곳 찾아 쓰시오.',2,[en('','[?one would] write for oneself'),en('','[?by] making the self public in a private sphere'),en('','[?an object for] self-inspection and self-critique')],'자신을 자신에게 공개한다 = 자신을 위해 쓴다(6번) = 사적인 영역에서 자아를 공개한다(7번).',d),
 ];
 
-// 본 문항의 11~20 지문은 빈칸과 표시가 없는 원문이다.
-const plain=text=>text.replace(/\{[btu]:([^}]*)\}/g,'$1');
-const original={
-  '14':{7:'Disclosure does not interfere with, and should even promote, the autonomy (and quality) of individual decision-making.'},
-  '17':{4:'The expense of this brute computational abilities is simply not suited to biological beings.'},
-  '18':{10:'In all these cases, the good or bad feelings you have are not based on something you can take credit for.',11:'If the performances boost your self-worth, the boost is grounded in fiction.'},
-};
-const originalNotes={'14':'* mandate: 명령 ** adverse: 거스르는 *** autonomy: 자율성'};
-const guided=Object.fromEntries(Object.entries(passages).filter(([no])=>no<='10'));
-const bare=Object.fromEntries(Object.entries(passages).filter(([no])=>no>'10').map(([no,p])=>[no,{
-  heading:p.heading,vocab:p.vocab,notes:originalNotes[no]||p.notes,sentences:p.sentences.map((s,i)=>original[no]?.[i+1]||plain(s)),unnumbered:true}]));
+const part=keep=>Object.fromEntries(Object.entries(passages).filter(([no])=>keep(no)));
 
 export const week1={
   id:'week1',title:'대의파악 1주차 워크북',concepts,
-  main:{passages:{...guided,...bare},questions:[...main,...objective]},
-  extra:{passages:Object.fromEntries(Object.entries(passages).filter(([no])=>no>'10')),questions:extra},
+  main:{passages:part(no=>no<='10'),questions:main},
+  extra:{passages:part(no=>no>'10'),questions:extra},
 };

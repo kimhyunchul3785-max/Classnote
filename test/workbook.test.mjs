@@ -29,10 +29,11 @@ function room(){
 const answersExcept=wrong=>Object.fromEntries(book.main.questions.map(q=>[q.id,wrong.includes(q.id)?['x','x','x','x']:keyed(q)]));
 const extrasOf=(state,sid)=>state.assignments.filter(a=>a.workbook?.stage==='extra'&&a.targetId===sid);
 
-test('week 1 has 60 questions and 31 extras, and every model answer is graded correct',()=>{
-  assert.equal(book.main.questions.length,60);assert.equal(book.extra.questions.length,31);
-  assert.equal(WORKBOOKS.find(w=>w.id==='week1').total,60);
-  assert.equal(new Set(all.map(q=>q.id)).size,all.length-0);
+test('week 1 is passages 01-10 with extras on 11-20, and every model answer is graded correct',()=>{
+  assert.equal(book.main.questions.length,50);assert.equal(book.extra.questions.length,31);
+  assert.equal(WORKBOOKS.find(w=>w.id==='week1').total,50);
+  assert.ok(book.main.questions.every(q=>passageOf(q.id)<='10'));assert.ok(book.extra.questions.every(q=>passageOf(q.id)>'10'));
+  assert.equal(new Set(all.map(q=>q.id)).size,all.length);
   for(const q of all)assert.equal(gradeQuestion(q,keyed(q)).ok,true,q.id+' '+keyed(q));
   for(const part of [book.main,book.extra])for(const q of part.questions)assert.ok(part.passages[passageOf(q.id)],q.id);
 });
@@ -71,29 +72,30 @@ test('grading follows the marking criteria in the answer key',()=>{
 });
 test('each wrong question brings matching extras',()=>{
   assert.deepEqual(planExtras(book,[]),[]);
-  assert.deepEqual(planExtras(book,['13']).map(i=>i.q),['13-1','13-2','13-3']);
-  for(const q of book.main.questions.filter(q=>q.concepts.length)){
+  assert.deepEqual(planExtras(book,['01-4']).map(i=>i.q),['16-3']);
+  assert.deepEqual(planExtras(book,['01-3','02-1'],2).map(i=>i.q),['11-1','12-1','13-1','13-2']);
+  for(const q of book.main.questions){
     const items=planExtras(book,[q.id],2);
     assert.ok(items.length>=1&&items.length<=2,q.id);
     for(const i of items)assert.ok(byId[i.q].concepts.some(c=>q.concepts.includes(c)),q.id+' → '+i.q);
   }
   const every=planExtras(book,book.main.questions.map(q=>q.id),2);
-  assert.equal(every.length,31);assert.equal(new Set(every.flatMap(i=>i.from)).size,60);
+  assert.equal(new Set(every.map(i=>i.q)).size,every.length);assert.equal(new Set(every.flatMap(i=>i.from)).size,50);
 });
 test('submitting grades at once and gives that student a personal extra assignment',()=>{
   const {state,s,id,student}=room();
-  applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept(['02-1','13'])},NOW,library);
+  applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept(['02-1','01-4'])},NOW,library);
   const view=projectState(state,student(0));
-  assert.equal(view.records[0].score,58);assert.equal(view.records[0].completed,true);assert.equal('answers' in view.records[0],false);
+  assert.equal(view.records[0].score,48);assert.equal(view.records[0].completed,true);assert.equal('answers' in view.records[0],false);
   const [extra]=extrasOf(state,s[0]);
   assert.equal(extra.due,'2026-12-31T23:59');
-  assert.deepEqual(new Set(extra.workbook.items.flatMap(i=>i.from)),new Set(['02-1','13']));
+  assert.deepEqual(new Set(extra.workbook.items.flatMap(i=>i.from)),new Set(['02-1','01-4']));
   assert.equal(projectState(state,student(1)).assignments.length,1);
   assert.throws(()=>openWorkbook(state,student(1),{assignmentId:extra.id},library),/찾을 수 없습니다/);
   assert.throws(()=>applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept([])},NOW,library),/이미 제출/);
-  assert.equal(report(state,s[0],'2026-12',NOW).average,96.7);
+  assert.equal(report(state,s[0],'2026-12',NOW).average,96);
   applyAction(state,student(0),{type:'workbook.submit',assignmentId:extra.id,answers:{[extra.workbook.items[0].q]:keyed(byId[extra.workbook.items[0].q])}},NOW,library);
-  assert.equal(report(state,s[0],'2026-12',NOW).average,96.7);
+  assert.equal(report(state,s[0],'2026-12',NOW).average,96);
   assert.equal(projectState(state,student(0)).records.find(r=>r.assignmentId===extra.id).result.correct,1);
 });
 test('a perfect workbook gives no extras and old apps cannot overwrite it with plain text',()=>{
@@ -104,21 +106,21 @@ test('a perfect workbook gives no extras and old apps cannot overwrite it with p
 });
 test('teacher corrections move the score and the extras together',()=>{
   const {state,s,id,student}=room(),mark=(questionId,correct)=>applyAction(state,teacher,{type:'workbook.mark',assignmentId:id,studentId:s[0],questionId,correct},NOW,library);
-  applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept(['13'])},NOW,library);
-  mark('13',true);
-  assert.equal(extrasOf(state,s[0]).length,0);assert.equal(state.records[0].score,60);
+  applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept(['01-4'])},NOW,library);
+  mark('01-4',true);
+  assert.equal(extrasOf(state,s[0]).length,0);assert.equal(state.records[0].score,50);
   mark('09-4',false);
   assert.equal(extrasOf(state,s[0])[0].workbook.items[0].from[0],'09-4');assert.equal(state.records[0].review.includes('09-4'),false);
   // Extras already handed in stay, and only what is still missing is added.
   const first=extrasOf(state,s[0])[0];
   applyAction(state,student(0),{type:'workbook.submit',assignmentId:first.id,answers:{[first.workbook.items[0].q]:['x']}},NOW,library);
-  mark('17',false);
+  mark('01-4',false);
   const later=extrasOf(state,s[0]);
-  assert.equal(later.length,2);assert.deepEqual(later[1].workbook.items.map(i=>i.q),['17-1','17-2','17-3']);
-  assert.throws(()=>applyAction(state,student(0),{type:'workbook.mark',assignmentId:id,studentId:s[0],questionId:'17',correct:true},NOW,library),/선생님만/);
+  assert.equal(later.length,2);assert.deepEqual(later[1].workbook.items.map(i=>i.q),['16-3']);
+  assert.throws(()=>applyAction(state,student(0),{type:'workbook.mark',assignmentId:id,studentId:s[0],questionId:'01-4',correct:true},NOW,library),/선생님만/);
   applyAction(state,teacher,{type:'workbook.reopen',assignmentId:id,studentId:s[0]},NOW,library);
   assert.equal(extrasOf(state,s[0]).length,1);
-  assert.ok(Object.keys(openWorkbook(state,student(0),{assignmentId:id},library).answers).length>50);
+  assert.ok(Object.keys(openWorkbook(state,student(0),{assignmentId:id},library).answers).length===50);
 });
 test('answers stay on the server until the student submits',async()=>{
   const {state,id,student}=room();
@@ -126,7 +128,6 @@ test('answers stay on the server until the student submits',async()=>{
   const before=openWorkbook(state,student(0),{assignmentId:id},library),text=JSON.stringify(before.book.questions);
   assert.deepEqual(before.answers,{'01-1':['natural enemies','']});assert.equal(before.results,null);
   for(const key of ['"solution"','"explain"','"accept"','"ko"','"pool"','"answer"','"draft"','"model"','"swap"'])assert.equal(text.includes(key),false,key);
-  assert.equal(before.book.passages.find(p=>p.no==='13').main,undefined);
   applyAction(state,student(0),{type:'workbook.submit',assignmentId:id,answers:answersExcept([])},NOW,library);
   assert.equal(openWorkbook(state,student(0),{assignmentId:id},library).book.questions[0].solution[0],'natural enemies');
   const files=await assets();
@@ -135,10 +136,10 @@ test('answers stay on the server until the student submits',async()=>{
 test('assignment edits keep the workbook, and the demo workbook runs end to end',()=>{
   const {state,id}=room();
   applyAction(state,teacher,{type:'assignment.save',id,targetType:'class',targetId:'A반',kind:'paper',title:'1주차',due:'2026-12-31T22:00',maxScore:5},NOW,library);
-  assert.deepEqual([state.assignments[0].kind,state.assignments[0].maxScore,state.assignments[0].workbook.id],['online',60,'week1']);
+  assert.deepEqual([state.assignments[0].kind,state.assignments[0].maxScore,state.assignments[0].workbook.id],['online',50,'week1']);
   const demo=addDemoWorkbook(createDemoState(new Date(NOW)),NOW),me={role:'student',studentId:DEMO_STUDENT_ID};
   const task=demo.assignments.find(a=>a.workbook?.stage==='main');
-  assert.deepEqual(extrasOf(demo,demo.students[1].id)[0].workbook.items.length,3);
+  assert.deepEqual(extrasOf(demo,demo.students[1].id)[0].workbook.items.length,2);
   applyAction(demo,me,{type:'workbook.submit',assignmentId:task.id,answers:{'01-3':['2']}},NOW,demoLibrary);
   assert.equal(openWorkbook(demo,me,{assignmentId:task.id},demoLibrary).extras.length,1);
 });
@@ -149,13 +150,13 @@ test('over HTTP: answers are graded, extras arrive, and removed extras leave the
   const {result}=okReply(await send(boss,{type:'workbook.assign',workbookId:'week1',targetType:'class',targetId:'A반',due:'2030-01-01T23:59'}));
   const pupil=await enroll(env,boss,a),other=await enroll(env,boss,b);
   const blank=okReply(await pupil('/api/workbook/open',{assignmentId:result.id}));
-  assert.equal(blank.book.questions.length,60);assert.equal(JSON.stringify(blank).includes('"solution"'),false);
-  const sent=okReply(await send(pupil,{type:'workbook.submit',assignmentId:result.id,answers:answersExcept(['13'])}));
+  assert.equal(blank.book.questions.length,50);assert.equal(JSON.stringify(blank).includes('"solution"'),false);
+  const sent=okReply(await send(pupil,{type:'workbook.submit',assignmentId:result.id,answers:answersExcept(['01-4'])}));
   const extra=sent.state.assignments.find(x=>x.workbook.stage==='extra');
-  assert.deepEqual(extra.workbook.items.map(i=>i.q),['13-1','13-2','13-3']);
+  assert.deepEqual(extra.workbook.items.map(i=>i.q),['16-3']);
   denied(await other('/api/workbook/open',{assignmentId:extra.id}));
-  denied(await send(other,{type:'workbook.mark',assignmentId:result.id,studentId:a.id,questionId:'13',correct:true}));
-  const fixed=okReply(await send(boss,{type:'workbook.mark',assignmentId:result.id,studentId:a.id,questionId:'13',correct:true}));
+  denied(await send(other,{type:'workbook.mark',assignmentId:result.id,studentId:a.id,questionId:'01-4',correct:true}));
+  const fixed=okReply(await send(boss,{type:'workbook.mark',assignmentId:result.id,studentId:a.id,questionId:'01-4',correct:true}));
   assert.equal(fixed.state.assignments.some(x=>x.id===extra.id),false);
   assert.equal(okReply(await boss('/api/state')).state.assignments.some(x=>x.id===extra.id),false);
 });

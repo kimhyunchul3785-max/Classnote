@@ -15,7 +15,7 @@ function passageHTML(p){
     const mark=part.match(/^\{([btu]):([^}]*)\}$/);
     return mark?'<span class="wb-mark-'+mark[1]+'">'+word(mark[2])+'</span>':word(part);
   }).join('');
-  return '<p class="wb-text" lang="en">'+p.sentences.map((s,i)=>(p.unnumbered?'':'<sup>'+(i+1)+'</sup>')+sentence(s)).join(' ')+'</p>'+
+  return '<p class="wb-text" lang="en">'+p.sentences.map((s,i)=>'<sup>'+(i+1)+'</sup>'+sentence(s)).join(' ')+'</p>'+
     (p.notes?'<p class="wb-notes">'+esc(p.notes)+'</p>':'')+
     (p.main?'<p class="wb-main"><small>정답 선지</small>'+esc(p.main)+'</p>':'')+
     (p.vocab?'<details class="wb-vocab"><summary>핵심 어휘 '+p.vocab.length+'개</summary><dl>'+p.vocab.map(([w,m])=>'<div><dt lang="en">'+esc(w)+'</dt><dd>'+esc(m)+'</dd></div>').join('')+'</dl></details>':'');
