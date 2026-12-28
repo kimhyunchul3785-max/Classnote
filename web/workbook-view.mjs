@@ -31,11 +31,18 @@ function shownSolution(q){
   const pooled=q.type!=='fields'||q.solution.length!==q.fields.length||q.fields.every(f=>/^\d?$/.test(f.label));
   return q.solution.map((s,i)=>!pooled&&q.fields[i].given?'':(pooled||!q.fields[i].label?'':'<small>'+esc(q.fields[i].label)+'</small> ')+esc(s)).filter(Boolean).join('<br>');
 }
+// 추가문항이 배정된 이유. why = {from, concepts, tips}
+const whyLine=w=>w.from.map(questionName).join(', ')+' 오답'+(w.concepts.length?' · '+w.concepts.join(', '):'');
+const whyText=(w,polite)=>w.from.map(questionName).join(', ')+'에서 '+(w.concepts.length?'‘'+w.concepts.join('’, ‘')+'’ 개념을 ':'')+(polite?'틀려서 배정된 문항이에요.':'틀려서 배정했습니다.')+(w.tips.length?' '+w.tips.join(', ')+(polite?'을 한 번 더 해 보세요.':'입니다.'):'');
+function whyList(extras,polite){
+  const rows=extras.flatMap(x=>x.items);
+  return rows.length?'<ul class="wb-whylist">'+rows.map(w=>'<li><b>'+questionName(w.q)+'</b><span>'+esc(whyLine(w))+'</span>'+(w.tips.length?'<p>'+esc(w.tips.join(', ')+(polite?'을 한 번 더 해 보세요.':''))+'</p>':'')+'</li>').join('')+'</ul>':'';
+}
 const conceptTags=q=>q.concepts.map(c=>'<span class="wb-tag">'+esc(c)+'</span>').join('');
 
 /** 학생용: 풀이, 제출, 채점 결과. deps = {open, act, studentId, embedded, onClose, onDone} */
 export function mountWorkbook(el,assignmentId,deps){
-  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,picking=null,timer=null,gone=false;
+  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false;
   const key=()=>'cn-wb-'+deps.studentId+'-'+assignmentId;
   el.className='wb';
   const passage=()=>data.book.passages[page];
@@ -69,6 +76,8 @@ export function mountWorkbook(el,assignmentId,deps){
       data=next;answers={...next.answers};dirty=false;saved='';
       view=data.submittedAt?'result':'solve';filter=data.result&&data.result.correct===data.result.total?'all':'wrong';
       if(view==='solve'){
+        // 본 워크북은 답 입력이 먼저 보이게 지문을 접어 둔다. 추가문항은 지문의 박스·밑줄 표시를 봐야 해서 펼쳐 둔다.
+        showText=data.book.stage!=='main';try{const kept=localStorage.getItem('cn-wb-text-'+data.book.stage);if(kept)showText=kept==='1';}catch{}
         let local=null;try{local=JSON.parse(localStorage.getItem(key()));}catch{}
         if(local&&typeof local==='object'){answers={...answers,...local};dirty=true;status('이어서 풀기');}
         const first=data.book.passages.findIndex(p=>questionsOf(p.no).some(q=>!answered(q,answers[q.id])));
@@ -92,7 +101,7 @@ export function mountWorkbook(el,assignmentId,deps){
       return '<button type="button" class="wb-choice" role="'+(q.type==='choice'?'radio':'checkbox')+'" aria-checked="'+on+'" data-wb="choose" data-id="'+q.id+'" data-value="'+(i+1)+'"><b>'+esc(q.marks?q.marks[i]:circled(i+1))+'</b><span lang="en">'+esc(c)+'</span></button>';}).join('')+'</div>';
     else body='<div class="wb-fields'+(q.fields.length>1?' is-many':'')+'">'+q.fields.map((f,i)=>fieldHTML(q,f,i)).join('')+'</div>';
     return '<section class="wb-card wb-q" id="wb-q-'+q.id+'"><div class="wb-qhead"><b>'+(q.id.includes('-')?'Q'+q.id.split('-')[1]:q.id)+'</b>'+conceptTags(q)+'</div>'+
-      (q.from?'<p class="wb-from">'+esc(q.from.map(questionName).join(', '))+'에서 틀려 배부된 문항</p>':'')+
+      (q.why?'<p class="wb-why"><b>배정 이유</b>'+esc(whyText(q.why,true))+'</p>':'')+
       '<p class="wb-prompt">'+esc(q.prompt)+'</p>'+(q.box?'<p class="wb-box" lang="en">'+esc(q.box)+'</p>':'')+body+'</section>';
   }
   function chips(){
@@ -101,8 +110,8 @@ export function mountWorkbook(el,assignmentId,deps){
   const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
   function solveHTML(){
     const p=passage(),last=page===data.book.passages.length-1;
-    return head('마감 '+esc(dueText(data.due))+' · 푼 문항 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+chips()+
-      '<div class="wb-cols"><article class="wb-card wb-passage"><h2>'+p.no+' <span>'+esc(p.heading)+'</span></h2><p class="wb-hint" role="status" hidden></p>'+passageHTML(p)+'</article>'+
+    return head((data.book.stage==='main'?'답을 입력해 제출하면 바로 채점돼요 · ':'')+'마감 '+esc(dueText(data.due))+' · 입력한 답 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+chips()+
+      '<div class="wb-cols'+(showText?'':' is-folded')+'"><article class="wb-card wb-passage'+(showText?'':' is-folded')+'"><h2>'+p.no+' <span>'+esc(p.heading)+'</span><button type="button" class="wb-fold" data-wb="text" aria-expanded="'+showText+'">'+(showText?'지문 접기':'지문 보기')+'</button></h2><p class="wb-hint" role="status" hidden></p>'+(showText?passageHTML(p):'')+'</article>'+
       '<div class="wb-qs">'+questionsOf(p.no).map(questionHTML).join('')+
       '<nav class="wb-foot">'+(page?'<button type="button" class="wb-btn" data-wb="page" data-page="'+(page-1)+'">이전 지문</button>':'')+
       (last?'<button type="button" class="wb-btn primary" data-wb="review">제출 전 확인</button>':'<button type="button" class="wb-btn primary" data-wb="page" data-page="'+(page+1)+'">다음 지문</button>')+'</nav></div></div>';
@@ -117,12 +126,13 @@ export function mountWorkbook(el,assignmentId,deps){
   function resultHTML(){
     const r=data.result,main=data.book.stage==='main',next=data.extras.filter(x=>!x.submitted),done=data.extras.filter(x=>x.submitted);
     const count=next.reduce((n,x)=>n+x.items.length,0);
-    const extra=!main?'':next.length?'<section class="wb-card wb-next"><h2>틀린 문항에 맞춘 추가문항 '+count+'개</h2><p>마감 '+esc(dueText(next[0].due))+' · 과제 목록에도 들어 있어요.</p>'+next.map(x=>'<button type="button" class="wb-btn lime" data-wb="open" data-id="'+esc(x.id)+'">추가문항 풀기</button>').join('')+'</section>'
+    const extra=!main?'':next.length?'<section class="wb-card wb-next"><h2>채점 결과에 맞춰 추가문항 '+count+'개가 배정됐어요</h2><p>마감 '+esc(dueText(next[0].due))+' · 과제 목록에도 들어 있어요.</p>'+next.map(x=>'<button type="button" class="wb-btn lime" data-wb="open" data-id="'+esc(x.id)+'">추가문항 풀기</button>').join('')+'</section>'
       :done.length?'<section class="wb-card wb-next"><h2>추가문항까지 모두 풀었어요</h2>'+done.map(x=>'<button type="button" class="wb-btn" data-wb="open" data-id="'+esc(x.id)+'">추가문항 결과 보기</button>').join('')+'</section>'
       :r.correct===r.total?'<section class="wb-card wb-next light"><h2>모두 맞혔어요</h2><p>추가문항 없이 이번 워크북을 마쳤어요.</p></section>':'';
     const list=data.book.questions.filter(q=>filter==='all'||!data.results[q.id].ok);
     const groups=data.book.passages.map(p=>({p,qs:list.filter(q=>passageOf(q.id)===p.no)})).filter(g=>g.qs.length);
     return head(main?'채점 결과':'추가문항 채점 결과')+'<div class="wb-result"><section class="wb-card wb-score"><strong>'+r.correct+'<small> / '+r.total+'문항 정답</small></strong>'+(r.review?'<p>우리말로 쓴 답 등 '+r.review+'문항은 선생님이 확인한 뒤 결과가 바뀔 수 있어요.</p>':'')+'</section>'+extra+
+      (main&&data.extras.length?'<section class="wb-card"><h2 class="wb-h">추가문항이 배정된 이유</h2>'+whyList(data.extras,true)+'</section>':'')+
       '<div class="wb-pills" role="group" aria-label="결과 보기">'+[['wrong','틀린 문항 '+(r.total-r.correct)],['all','전체 '+r.total]].map(([k,l])=>'<button type="button" class="wb-pill" data-wb="filter" data-value="'+k+'" aria-pressed="'+(filter===k)+'">'+l+'</button>').join('')+'</div>'+
       groups.map(({p,qs})=>'<section class="wb-card"><details class="wb-reread"><summary>'+p.no+' 지문 다시 보기</summary>'+passageHTML(p)+'</details>'+qs.map(q=>{const v=data.results[q.id];
         return '<div class="wb-rq"><div class="wb-qhead"><b>'+questionName(q.id)+'</b><span class="wb-verdict '+(v.ok?'ok':'no')+'">'+(v.ok?'정답':'오답')+'</span>'+conceptTags(q)+(v.review?'<span class="wb-tag line">선생님 확인 중</span>':'')+'</div><p class="wb-prompt">'+esc(q.prompt)+'</p><dl><div><dt>내 답</dt><dd>'+shownAnswer(q,data.answers[q.id])+'</dd></div><div><dt>정답</dt><dd>'+shownSolution(q)+'</dd></div></dl><p class="wb-explain">'+esc(q.explain)+'</p></div>';}).join('')+'</section>').join('')+
@@ -144,6 +154,7 @@ export function mountWorkbook(el,assignmentId,deps){
   function startPicking(name){
     const same=picking?.name===name;stopPicking();el.querySelectorAll('[data-word].on').forEach(w=>w.classList.remove('on'));
     if(same)return;
+    if(!showText){showText=true;draw();}
     picking={name,start:null};document.activeElement?.blur?.();
     el.querySelector('.wb-pickbtn[data-name="'+name+'"]').setAttribute('aria-pressed','true');
     const box=el.querySelector('.wb-passage');box.classList.add('is-picking');box.scrollTop=0;
@@ -190,6 +201,7 @@ export function mountWorkbook(el,assignmentId,deps){
     if(act==='submit')submit();
     if(act==='open')load(id);
     if(act==='filter'){filter=b.dataset.value;draw();}
+    if(act==='text'){stopPicking();showText=!showText;try{localStorage.setItem('cn-wb-text-'+data.book.stage,showText?'1':'0');}catch{}draw();}
     if(act==='pick')startPicking(b.dataset.name);
     if(act==='option'){
       const row=[...(answers[id]||[])],cell=Number(b.dataset.cell);
@@ -215,7 +227,7 @@ export function mountWorkbook(el,assignmentId,deps){
 
 /** 선생님용: 문항별 답안 확인, 정오 정정. deps = {open, act, notify, openExtra, onChange} */
 export function mountWorkbookReview(el,ids,deps){
-  let data=null,filter='',busy=false,error='',gone=false;
+  let data=null,filter='',busy=false,error='',gone=false,whyOpen=true;
   el.className='wb wb-review';
   async function load(){
     try{data=await deps.open(ids);if(!filter)filter=!data.results?'all':data.result.review?'review':'wrong';}catch(e){error=e?.message||'답안을 불러오지 못했습니다.';}
@@ -229,14 +241,14 @@ export function mountWorkbookReview(el,ids,deps){
     const list=data.book.questions.filter(q=>filter==='all'||!results||(filter==='review'?results[q.id].review:!results[q.id].ok));
     const totals=results?[['review','확인할 답 '+r.review],['wrong','틀린 문항 '+(r.total-r.correct)],['all','전체 '+r.total]]:[];
     el.innerHTML=(error?'<p class="wb-error" role="alert">'+esc(error)+'</p>':'')+
-      (results?'<div class="wb-summary"><strong>'+r.correct+'<small> / '+r.total+'문항 정답</small></strong>'+data.extras.map(x=>'<button type="button" class="wb-btn" data-wb="extra" data-id="'+esc(x.id)+'">추가문항 '+x.items.length+'개 · '+(x.submitted?'제출 완료':'제출 전')+'</button>').join('')+'</div><div class="wb-pills">'+totals.map(([k,l])=>'<button type="button" class="wb-pill" data-wb="filter" data-value="'+k+'" aria-pressed="'+(filter===k)+'">'+l+'</button>').join('')+'</div>'
+      (results?'<div class="wb-summary"><strong>'+r.correct+'<small> / '+r.total+'문항 정답</small></strong>'+data.extras.map(x=>'<button type="button" class="wb-btn" data-wb="extra" data-id="'+esc(x.id)+'">추가문항 '+x.items.length+'개 · '+(x.submitted?'제출 완료':'제출 전')+'</button>').join('')+'</div>'+(data.extras.length?'<details class="wb-whybox"'+(whyOpen?' open':'')+'><summary>추가문항 배정 이유 '+data.extras.reduce((n,x)=>n+x.items.length,0)+'개</summary>'+whyList(data.extras,false)+'</details>':'')+'<div class="wb-pills">'+totals.map(([k,l])=>'<button type="button" class="wb-pill" data-wb="filter" data-value="'+k+'" aria-pressed="'+(filter===k)+'">'+l+'</button>').join('')+'</div>'
         :'<p class="wb-from">아직 제출하지 않았습니다. 아래에서 문항과 정답을 미리 볼 수 있습니다.</p>')+
       list.map(q=>{const v=results?.[q.id],extras=linked.get(q.id);
         return '<div class="wb-rq" id="wb-r-'+q.id+'"><div class="wb-qhead"><b>'+questionName(q.id)+'</b>'+conceptTags(q)+(v?.review?'<span class="wb-tag line">확인 필요</span>':'')+(q.draft?'<span class="wb-tag line">정답 초안</span>':'')+
           (v?'<span class="wb-judge" role="group" aria-label="정오 정정"><button type="button" data-wb="mark" data-id="'+q.id+'" data-value="1" aria-pressed="'+v.ok+'">맞음</button><button type="button" data-wb="mark" data-id="'+q.id+'" data-value="" aria-pressed="'+!v.ok+'">틀림</button></span>':'')+'</div>'+
-          (q.from?'<p class="wb-from">'+esc(q.from.map(questionName).join(', '))+' 오답에서 배부</p>':'')+
+          (q.why?'<p class="wb-why"><b>배정 이유</b>'+esc(whyText(q.why,false))+'</p>':'')+
           '<p class="wb-prompt">'+esc(q.prompt)+'</p><dl>'+(v?'<div><dt>학생 답</dt><dd>'+shownAnswer(q,data.answers[q.id])+'</dd></div>':'')+'<div><dt>정답</dt><dd>'+shownSolution(q)+'</dd></div></dl>'+
-          (extras?'<p class="wb-from">배부된 추가문항 '+esc(extras.map(questionName).join(', '))+'</p>':'')+'</div>';}).join('')+
+          (extras?'<p class="wb-from">이 오답으로 배정된 추가문항 '+esc(extras.map(questionName).join(', '))+'</p>':'')+'</div>';}).join('')+
       (list.length?'':'<p class="wb-empty">'+(filter==='review'?'확인할 답이 없습니다.':'해당 문항이 없습니다.')+'</p>')+
       (results?'<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="reopen">제출 되돌리기</button></nav>':'');
   }
@@ -258,6 +270,7 @@ export function mountWorkbookReview(el,ids,deps){
       armed=false;filter='';change({type:'workbook.reopen'},'학생이 이어서 고쳐 다시 제출할 수 있습니다.');
     }
   }
+  el.addEventListener('toggle',e=>{if(e.target.matches?.('.wb-whybox'))whyOpen=e.target.open;},true);
   el.addEventListener('click',clicked);draw();load();
   return {destroy(){gone=true;el.removeEventListener('click',clicked);}};
 }

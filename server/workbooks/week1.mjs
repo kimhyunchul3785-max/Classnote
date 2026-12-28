@@ -18,6 +18,14 @@ const abc=rows=>rows.map(r=>'(A) '+r[0]+' … (B) '+r[1]+' … (C) '+r[2]);
 const SUMMARY='윗글의 내용을 한 문장으로 요약하고자 한다. 빈칸 (A), (B), (C)에 들어갈 말로 가장 적절한 것은?';
 const SAME='L11',OPPOSITE='L12',RESTATE='L21',GROUP='L22',RELATION='L23',HIDDEN='L31',HARD='L32',LINK='J13',NOUN='J21',VERBAL='J22';
 
+// 추가문항을 배정한 이유로 학생에게 보여 주는 개념별 한 줄 안내. 선생님 확인 전 초안이다.
+export const guides={
+  L11:'표현은 달라도 같은 내용을 가리키는 말을 찾는 연습',L12:'서로 맞서는 두 내용을 가려내는 연습',
+  L21:'앞에서 한 말을 다른 표현으로 다시 말한 곳을 찾는 연습',L22:'여러 표현을 하나의 묶음으로 정리하는 연습',
+  L23:'원인과 결과처럼 두 내용이 어떻게 이어지는지 따지는 연습',L31:'글에 직접 쓰이지 않은 내용을 문맥으로 추론하는 연습',
+  L32:'대명사나 지시어가 가리키는 대상을 정확히 찾는 연습',J13:'문제와 해결, 수단과 목적처럼 진술이 이어지는 흐름을 잡는 연습',
+  J21:'명사로 쓰인 표현 속의 주체와 대상을 풀어 읽는 연습',J22:'준동사가 나타내는 행위와 그 주체를 읽는 연습',
+};
 export const concepts={
   L11:'같은 방향',L12:'반대 방향',L21:'재진술',L22:'범주화',L23:'관계',L31:'보이지 않는 단서',L32:'보여도 어려운 단서',
   J13:'진술의 연결',J21:'겉은 명사, 속은 동사',J22:'준동사',
@@ -123,7 +131,7 @@ const extra=[
 const part=keep=>Object.fromEntries(Object.entries(passages).filter(([no])=>keep(no)));
 
 export const week1={
-  id:'week1',title:'대의파악 1주차 워크북',concepts,
+  id:'week1',title:'대의파악 1주차 워크북',concepts,guides,
   main:{passages:part(no=>no<='10'),questions:main},
   extra:{passages:part(no=>no>'10'),questions:extra},
 };

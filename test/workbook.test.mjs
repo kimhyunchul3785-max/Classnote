@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {emptyState,applyAction,projectState,openWorkbook,report} from '../lib/domain.mjs';
-import {gradeQuestion,planExtras,modelAnswer,publicBook,passageOf,WORKBOOKS} from '../lib/workbook.mjs';
+import {gradeQuestion,planExtras,extraReasons,modelAnswer,publicBook,passageOf,WORKBOOKS} from '../lib/workbook.mjs';
 import {library} from '../server/workbooks/index.mjs';
 import {assets} from '../scripts/assets.mjs';
 import {createDemoState,DEMO_STUDENT_ID} from '../lib/demo.mjs';
@@ -73,6 +73,9 @@ test('grading follows the marking criteria in the answer key',()=>{
 test('each wrong question brings matching extras',()=>{
   assert.deepEqual(planExtras(book,[]),[]);
   assert.deepEqual(planExtras(book,['01-4']).map(i=>i.q),['16-3']);
+  const [why]=extraReasons(book,planExtras(book,['01-4']));
+  assert.deepEqual([why.q,why.from,why.concepts],['16-3',['01-4'],['반대 방향']]);assert.equal(why.tips.length,1);
+  for(const r of extraReasons(book,planExtras(book,book.main.questions.map(q=>q.id),2)))assert.ok(r.concepts.length&&r.tips.length===r.concepts.length,r.q);
   assert.deepEqual(planExtras(book,['01-3','02-1'],2).map(i=>i.q),['11-1','12-1','13-1','13-2']);
   for(const q of book.main.questions){
     const items=planExtras(book,[q.id],2);
