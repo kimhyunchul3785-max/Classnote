@@ -1,5 +1,6 @@
 import {passageOf} from '/workbook.mjs';
-import {sheetPages} from '/sheet.mjs';
+import {sheetPages,sheetCode,codeX,MIDS} from '/sheet.mjs';
+import {toGray,locateSheet,inspect,flatten} from '/photo.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const circled=n=>'①②③④⑤⑥⑦⑧⑨'[n-1]||n;
@@ -47,6 +48,8 @@ function answerSheetHTML(data,named){
   const cell=c=>'<div class="as-cell'+(c.marks?' is-marks':'')+'" style="'+mm(c.height)+'">'+(c.label?'<small>'+esc(c.label)+'</small>':'')+
     (c.marks?'<p>'+c.marks.map(m=>'<span'+(m.length>1?' lang="en"':'')+'>'+esc(m)+'</span>').join('')+'</p>':c.written?'<i></i><i></i>':'<i></i>')+'</div>';
   return pages.map((columns,i)=>'<section class="as-page"><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b>'+
+    MIDS.map(([x,y])=>'<i class="as-mark" style="left:'+(x-2)+'mm;top:'+(y-2)+'mm"></i>').join('')+
+    sheetCode(data.book,i+1).map((on,n)=>on?'<i class="as-bit" style="left:'+(codeX(n)-1.5)+'mm"></i>':'').join('')+
     '<header><div><h1>'+esc(data.title)+' <span>답안지</span></h1>'+(i?'':'<p>워크북에 푼 답만 옮겨 적고 이 종이를 찍어 제출하세요. 본문 표현이 길면 <b>첫 두 단어 ~ 마지막 두 단어</b>로 줄여 써도 됩니다. 고른 번호나 낱말에는 V 표시를 하세요.</p>')+'</div>'+
     '<div class="as-name">이름 <u>'+esc(named?data.studentName||'':'')+'</u></div><strong>'+(i+1)+' / '+pages.length+'</strong></header>'+
     '<div class="as-cols">'+columns.map(col=>'<div>'+col.map(r=>r.head?'<h2>지문 '+esc(r.head)+'</h2>':'<div class="as-q" style="'+mm(r.height)+'"><b>'+(r.id.includes('-')?'Q'+r.id.split('-')[1]:r.id)+'</b><div>'+r.cells.map(cell).join('')+'</div></div>').join('')+'</div>').join('')+'</div></section>').join('');
@@ -93,9 +96,40 @@ async function shrink(file){
   throw new Error('사진이 너무 커요. 다시 찍어 주세요.');
 }
 
+const jpeg=(image,quality)=>{
+  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+  const pen=canvas.getContext('2d'),out=pen.createImageData(image.width,image.height);
+  for(let i=0,j=0;i<image.data.length;i++,j+=4){out.data[j]=out.data[j+1]=out.data[j+2]=image.data[i];out.data[j+3]=255;}
+  pen.putImageData(out,0,0);return canvas.toDataURL('image/jpeg',quality);
+};
+const RETAKE={
+  none:'네 모서리의 검은 표시를 찾지 못했어요. 답안지 한 쪽이 모두 보이게 찍어 주세요.',
+  foreign:'이 워크북의 답안지가 아닌 것 같아요. 제목과 주차를 확인해 주세요.',
+  far:'답안지가 작게 찍혔어요. 조금 더 가까이에서 찍어 주세요.',
+  blur:'사진이 흔들렸거나 초점이 맞지 않아요. 휴대폰을 잠깐 멈추고 찍어 주세요.',
+  dark:'사진이 너무 어두워요. 밝은 곳에서 찍어 주세요.',
+  shadow:'답안지에 그림자가 짙어요. 그림자가 비켜난 곳에서 찍어 주세요.',
+};
+/** 사진을 펴서 칸별로 자르고, 읽기 어려운 사진이면 이유를 함께 돌려준다. → {problems, page?, url, cells?} */
+async function prepare(file,book){
+  let image;
+  try{image=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{throw new Error('사진을 열지 못했어요. 다른 사진으로 다시 시도해 주세요.');}
+  const scale=Math.min(1,3600/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const pen=canvas.getContext('2d',{willReadFrequently:true});pen.fillStyle='#fff';pen.fillRect(0,0,canvas.width,canvas.height);pen.drawImage(image,0,0,canvas.width,canvas.height);
+  image.close?.();
+  const gray=toGray(pen.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  canvas.width=canvas.height=0;
+  const found=locateSheet(gray,book,sheetPages(book.questions).length);
+  if(!found.map)return {problems:[found.status],url:await shrink(file)};
+  const {page,cells}=flatten(gray,found,book),{problems}=inspect(gray,found);
+  return {problems,page:found.page,url:jpeg(page,.75),cells:cells.length?Object.fromEntries(cells.map(c=>[c.key,jpeg(c,.8).split(',')[1]])):undefined};
+}
+const fromBase64=text=>new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type:'image/jpeg'});
+
 /** 학생용: 풀이, 답안지 사진 제출, 채점 결과. deps = {open, act, scan, studentId, embedded, onClose, onDone} */
 export function mountWorkbook(el,assignmentId,deps){
-  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false,shots=[],shotNo=0,reading=0;
+  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false,shots=[],shotNo=0,reading=0,replacing='';
   const key=()=>'cn-wb-'+deps.studentId+'-'+assignmentId;
   el.className='wb';
   const passage=()=>data.book.passages[page];
@@ -171,10 +205,10 @@ export function mountWorkbook(el,assignmentId,deps){
     return '<section class="wb-card wb-scancard"><div><h2>종이 답안지에 풀었나요?</h2><p>'+(done.length?'답안지 '+done.join(', ')+'쪽을 읽었어요. 읽은 답을 확인하고 제출하세요.':'답안지 '+pageCount()+'쪽만 찍으면 답이 자동으로 입력돼요.')+'</p></div><button type="button" class="wb-btn lime" data-wb="'+(done.length?'check':'scan')+'">'+(done.length?'읽은 답 확인':'답안지 사진으로 제출')+'</button></section>';
   }
   function shotHTML(s){
-    return '<li><img src="'+s.url+'" alt=""><div><b>'+(s.state==='done'?'답안지 '+s.page+'쪽':'답안지 사진')+'</b><span role="status">'+(s.state==='reading'?'글씨를 읽는 중이에요…':s.state==='wait'?'차례를 기다리는 중이에요':s.state==='done'?s.count+'문항을 읽었어요':esc(s.error))+'</span></div>'+(s.state==='failed'?'<button type="button" class="wb-pickbtn" data-wb="reshoot" data-id="'+s.id+'">다시 보내기</button>':'')+'</li>';
+    return '<li'+(s.state==='retake'?' class="is-retake"':'')+'>'+(s.url?'<img src="'+s.url+'" alt="">':'<i></i>')+'<div><b>'+(s.state==='done'?'답안지 '+s.page+'쪽':'답안지 사진')+'</b><span role="status">'+(s.state==='checking'?'사진 상태를 확인하는 중이에요…':s.state==='reading'?'글씨를 읽는 중이에요…':s.state==='wait'?'차례를 기다리는 중이에요':s.state==='done'?s.count+'문항을 읽었어요':esc(s.error))+'</span></div>'+(s.state==='retake'?'<nav><button type="button" class="wb-btn primary" data-wb="retake" data-id="'+s.id+'">다시 찍기</button><button type="button" class="wb-link" data-wb="sendanyway" data-id="'+s.id+'">그래도 보내기</button></nav>':'')+(s.state==='failed'?'<button type="button" class="wb-pickbtn" data-wb="reshoot" data-id="'+s.id+'">다시 보내기</button>':'')+'</li>';
   }
   function scanHTML(){
-    const total=pageCount(),done=readPages(),busyShots=shots.some(s=>s.state==='reading'||s.state==='wait');
+    const total=pageCount(),done=readPages(),busyShots=shots.some(s=>['wait','checking','reading'].includes(s.state));
     return head('답안지만 찍으면 돼요. 워크북은 찍지 않아도 돼요.')+'<section class="wb-card wb-scan"><div class="wb-pages">'+Array.from({length:total},(_,i)=>'<span class="'+(done.includes(i+1)?'is-done':'')+'">'+(i+1)+'쪽'+(done.includes(i+1)?' 읽음':'')+'</span>').join('')+'</div>'+
       '<ul class="wb-tips"><li>한 쪽씩, 네 모서리의 검은 표시가 모두 보이게 찍어 주세요.</li><li>밝은 곳에서 그림자 없이 위에서 똑바로 찍어 주세요.</li></ul>'+
       '<div class="wb-shoot"><button type="button" class="wb-btn primary" data-wb="camera">사진 찍기</button><button type="button" class="wb-btn" data-wb="album">앨범에서 고르기</button></div>'+
@@ -182,21 +216,34 @@ export function mountWorkbook(el,assignmentId,deps){
       '<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="solve">직접 입력하기</button><button type="button" class="wb-btn primary" data-wb="check"'+(done.length&&!busyShots?'':' disabled')+'>'+(done.length&&done.length<total&&!busyShots?done.length+'쪽만 읽음 · 답 확인':'읽은 답 확인')+'</button></nav></section>';
   }
   function addShots(files){
+    shots=shots.filter(s=>s.id!==replacing);replacing='';
     for(const file of files.slice(0,8))shots.push({id:String(++shotNo),file,url:'',state:'wait'});
     error='';if(view!=='scan')view='scan';draw();pump();
+  }
+  // 앱에서는 휴대폰의 문서 스캔 화면을, 웹에서는 카메라를 연다. iPhone 앱은 window.cnScan으로, Android 앱은 파일 선택 요청을 받아서 연결한다.
+  async function shoot(){
+    if(typeof window.cnScan!=='function'){camera.click();return;}
+    try{const list=await window.cnScan();if(!gone&&Array.isArray(list)&&list.length)addShots(list.map(fromBase64));}
+    catch{camera.click();}
   }
   // 두 장까지 함께 읽는다. 쪽 번호는 서버가 사진에서 알아내므로 찍는 순서는 상관없다.
   async function pump(){
     const s=shots.find(x=>x.state==='wait');
     if(gone||!s||reading>=2)return;
     const forId=assignmentId;
-    reading++;s.state='reading';draw();pump();
+    reading++;s.state=s.ready?'reading':'checking';if(view==='scan')draw();pump();
     try{
-      s.url||=await shrink(s.file);if(view==='scan')draw();
-      const r=await deps.scan({assignmentId:forId,photo:s.url.split(',')[1]});
+      if(!s.ready){
+        await new Promise(done=>setTimeout(done,30));   // 계산이 화면을 잠깐 멈추므로 진행 표시를 먼저 그린다.
+        s.ready=await prepare(s.file,data.book);s.file=null;s.url=s.ready.url;
+        if(gone||assignmentId!==forId)return;
+        if(s.ready.problems.length){s.state='retake';s.error=s.ready.problems.map(p=>RETAKE[p]).join(' ');return;}
+        s.state='reading';if(view==='scan')draw();
+      }
+      const {page,cells}=s.ready,r=await deps.scan({assignmentId:forId,photo:s.url.split(',')[1],...(cells?{page,cells}:{})});
       if(gone||assignmentId!==forId)return;
-      Object.assign(s,{state:'done',page:r.page,count:Object.keys(r.answers).length,file:null});
-      shots=shots.filter(x=>x===s||x.state!=='done'||x.page!==r.page);
+      Object.assign(s,{state:'done',page:r.page,count:Object.keys(r.answers).length,ready:null});
+      shots=shots.filter(x=>x===s||!(x.state==='done'&&x.page===r.page||x.state==='retake'&&x.ready.page===r.page));
       answers={...answers,...r.answers};data.scan={pages:r.pages,unsure:r.unsure};dirty=true;remember();
     }catch(e){s.state='failed';s.error=e?.message||'사진을 읽지 못했어요.';}
     finally{reading--;if(!gone){if(view==='scan')draw();pump();}}
@@ -304,8 +351,10 @@ export function mountWorkbook(el,assignmentId,deps){
     if(act==='retry')load();
     if(act==='print')printWorkbooks([data]);
     if(act==='sheet')printAnswerSheet(data,true);
-    if(act==='camera')camera.click();
-    if(act==='album')album.click();
+    if(act==='camera'){replacing='';shoot();}
+    if(act==='retake'){replacing=id;shoot();}
+    if(act==='sendanyway'){const s=shots.find(x=>x.id===id);if(s){s.state='wait';draw();pump();}}
+    if(act==='album'){replacing='';album.click();}
     if(act==='scan'){stopPicking();save();view='scan';draw(true);}
     if(act==='check'){save();view='check';draw(true);}
     if(act==='reshoot'){const s=shots.find(x=>x.id===id);if(s){s.state='wait';draw();pump();}}
@@ -336,7 +385,7 @@ export function mountWorkbook(el,assignmentId,deps){
   // 앞 장을 읽는 동안 다음 장을 찍어도 화면이 새로 그려지며 사진을 잃지 않게, 파일 입력은 화면 밖에 하나씩만 둔다.
   const picker=camera=>{
     const node=document.createElement('input');node.type='file';node.accept='image/*';node.className='wb-file';node.tabIndex=-1;node.setAttribute('aria-hidden','true');
-    if(camera)node.setAttribute('capture','environment');else node.multiple=true;
+    node.multiple=true;if(camera)node.setAttribute('capture','environment');
     node.addEventListener('change',()=>{const files=[...node.files];node.value='';if(files.length&&!gone)addShots(files);});
     document.body.append(node);return node;
   };

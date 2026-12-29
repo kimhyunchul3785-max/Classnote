@@ -80,7 +80,7 @@ async function route(req,env) {
   if(req.method!=='POST')deny('지원하지 않는 요청입니다.',405);
   const origin=req.headers.get('Origin');
   if ((origin && origin!==url.origin)||req.headers.get('Sec-Fetch-Site')==='cross-site') deny('다른 사이트의 요청은 허용되지 않습니다.',403);
-  const body=await parse(req,api==='workbook/scan'?1600000:undefined), ip=req.headers.get('CF-Connecting-IP')||'local';
+  const body=await parse(req,api==='workbook/scan'?4000000:undefined), ip=req.headers.get('CF-Connecting-IP')||'local';
   if(api==='auth/teacher'){
     await limit(db,'teacher/'+ip,10);
     if(!env.TEACHER_KEY_HASH)deny('선생님 로그인 설정이 필요합니다.',503);

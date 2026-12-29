@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {library} from '../server/workbooks/index.mjs';
 import {publicBook} from '../lib/workbook.mjs';
-import {cellsOf,sheetPages,expandSpan,answersFromReads,sameAnswer} from '../lib/sheet.mjs';
+import {cellBoxes,cellsOf,sheetPages,expandSpan,answersFromReads,sameAnswer} from '../lib/sheet.mjs';
 import {fixture,learnerRecord,enroll,send,denied,ok} from './http-fixture.mjs';
 
 const book=publicBook(library.week1,{workbook:{stage:'main'}}),passage=no=>book.passages.find(p=>p.no===no);
@@ -106,4 +106,18 @@ test('each student has a daily photo limit',async t=>{
   assert.equal((await r.pupil('/api/workbook/scan',{assignmentId:r.id,photo:PHOTO})).status,429);
   assert.equal(r.seen.length,0);
   ok(await r.other('/api/workbook/scan',{assignmentId:r.id,photo:PHOTO}));
+});
+test('cropped cells are sent next to their own descriptions, still without answers',async t=>{
+  const r=await room(t,()=>({page:0,cells:[{cell:'09-3#0',text:'functional fixedness',sure:true},{cell:'01-1#0',text:'other page',sure:true}]}));
+  const keys=cellBoxes(book.questions).filter(b=>b.page===2).map(b=>b.key),cells=Object.fromEntries(keys.map((k,i)=>[k,'/9j/'+'B'.repeat(4+4*i)]));
+  const scan=body=>r.pupil('/api/workbook/scan',{assignmentId:r.id,photo:PHOTO,page:2,cells,...body});
+  // Cells must be exactly the printed cells of that page.
+  for(const bad of [{page:1},{page:3},{page:'2'},{cells:{}},{cells:'x'},{cells:{...cells,'99-9#0':PHOTO}},{cells:{...cells,[keys[0]]:'<svg>'}},{cells:{...cells,[keys[0]]:'/9j/'+'A'.repeat(200000)}}])denied(await scan(bad));
+  assert.equal(r.seen.length,0);
+  const got=ok(await scan({}));
+  assert.deepEqual([got.page,got.answers],[2,{'09-3':['functional fixedness']}]); // 쪽은 인쇄 코드로 정하고, 다른 쪽 칸은 버린다.
+  const content=r.seen[0].body.messages[0].content,images=content.filter(c=>c.type==='image');
+  assert.equal(images.length,keys.length+1);assert.equal(images[0].source.data,PHOTO);
+  for(const k of keys){const at=content.findIndex(c=>c.text?.startsWith(k+' |'));assert.equal(content[at+1].source.data,cells[k]);}
+  for(const secret of ['functional fixedness','사진 가','self-reinforcing'])assert.equal(JSON.stringify(r.seen[0].body).includes(secret),false,secret);
 });

@@ -10,6 +10,10 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /** 카메라 앱이 답안지 사진을 써 넣을 임시 파일 하나만 내어 준다. 외부에 공개하지 않고 요청할 때만 권한을 준다. */
 public final class PhotoProvider extends ContentProvider {
@@ -21,10 +25,23 @@ public final class PhotoProvider extends ContentProvider {
         return dir;
     }
     /** Drops shots older than an hour, then names a new file for the next shot. */
-    static Uri next(Context context) {
+    static synchronized Uri next(Context context) {
         File[] old = directory(context).listFiles();
         if (old != null) for (File file : old) if (System.currentTimeMillis() - file.lastModified() > 3600000L) file.delete();
-        return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("sheet-" + System.currentTimeMillis() + ".jpg").build();
+        long name = Math.max(System.currentTimeMillis(), last + 1);
+        last = name;
+        return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("sheet-" + name + ".jpg").build();
+    }
+    private static long last;
+    /** Copies one scanned page into this provider's folder. */
+    static Uri copy(Context context, Uri source) throws IOException {
+        Uri target = next(context);
+        try (InputStream in = context.getContentResolver().openInputStream(source); OutputStream out = new FileOutputStream(file(context, target))) {
+            if (in == null) throw new FileNotFoundException();
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        }
+        return target;
     }
     static File file(Context context, Uri uri) {
         String name = uri.getLastPathSegment();

@@ -19,6 +19,11 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 질문 메신저. The conversation itself runs on Stream Chat inside the Classnote student web page
@@ -33,7 +38,7 @@ final class ChatScreen {
     private boolean failed;
     private ValueCallback<Uri[]> photos;   // the page's pending file request
     private Uri shot;                      // where the camera app writes, or null when picking from the album
-    static final int PICK_PHOTOS = 41;
+    static final int PICK_PHOTOS = 41, SCAN_SHEET = 42;
 
     private final String workbook;
 
@@ -109,7 +114,9 @@ final class ChatScreen {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 finishPhotos(null);
                 photos = callback;
-                if (!openPicker(params.isCaptureEnabled(), params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)) finishPhotos(null);
+                boolean many = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                if (params.isCaptureEnabled()) openScanner(callback, many);
+                else if (!openPicker(false, many)) finishPhotos(null);
                 return true;
             }
         });
@@ -131,7 +138,40 @@ final class ChatScreen {
         return frame;
     }
 
-    // 답안지 사진: '사진 찍기'는 카메라 앱을, '앨범에서 고르기'는 시스템 사진 선택 화면을 연다. 카메라 권한은 필요 없다.
+    // '사진 찍기'는 Google Play 서비스의 문서 스캔 화면을 연다. 종이 테두리를 잡아 펴 주고, 앱에 카메라 권한이 필요 없다.
+    // Play 서비스가 없거나 메모리가 적은 휴대폰에서는 카메라 앱으로 대신한다.
+    private void openScanner(ValueCallback<Uri[]> request, boolean many) {
+        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setGalleryImportAllowed(false).setPageLimit(many ? 4 : 1).build();
+        try {
+            GmsDocumentScanning.getClient(options).getStartScanIntent(app)
+                    .addOnSuccessListener(sender -> {
+                        if (photos != request) return;   // 기다리는 동안 화면을 닫았다.
+                        try { app.startIntentSenderForResult(sender, SCAN_SHEET, null, 0, 0, 0); } catch (Exception e) { openCamera(request, many); }
+                    })
+                    .addOnFailureListener(e -> openCamera(request, many));
+        } catch (Exception e) { openCamera(request, many); }
+    }
+    private void openCamera(ValueCallback<Uri[]> request, boolean many) {
+        if (photos == request && !openPicker(true, many)) finishPhotos(null);
+    }
+    /** The scanner's files are private to this app, so the page gets copies through PhotoProvider. */
+    void onScan(int result, Intent data) {
+        GmsDocumentScanningResult scan = result == android.app.Activity.RESULT_OK && data != null ? GmsDocumentScanningResult.fromActivityResultIntent(data) : null;
+        if (scan == null || scan.getPages() == null || scan.getPages().isEmpty()) { finishPhotos(null); return; }
+        ValueCallback<Uri[]> request = photos;
+        List<Uri> sources = new ArrayList<>();
+        for (GmsDocumentScanningResult.Page page : scan.getPages()) sources.add(page.getImageUri());
+        new Thread(() -> {
+            List<Uri> copies = new ArrayList<>();
+            for (Uri source : sources) try { copies.add(PhotoProvider.copy(app, source)); } catch (Exception ignored) { }
+            app.runOnUiThread(() -> { if (photos == request) finishPhotos(copies.isEmpty() ? null : copies.toArray(new Uri[0])); });
+        }).start();
+    }
+
+    // 문서 스캔을 쓸 수 없을 때의 카메라 앱과, '앨범에서 고르기'의 시스템 사진 선택 화면.
     private boolean openPicker(boolean camera, boolean many) {
         shot = null;
         if (camera) {

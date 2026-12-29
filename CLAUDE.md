@@ -87,7 +87,10 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
   - 칸 배치와 읽은 글자 처리는 `lib/sheet.mjs`가 맡는다. ‘첫 두 단어 ~ 마지막 두 단어’로 줄여 쓴 답은 지문에서 하나로 찾아질 때만 전체 표현으로 편다.
   - 흐리게 읽힌 문항은 학생 확인 화면 맨 위에 나오고, 제출 뒤 선생님에게 ‘확인 필요·글씨 불확실’로 표시된다. 학생이 읽은 답을 고치면 ‘학생이 고침’과 사진에서 읽은 답이 함께 보인다.
   - 서버: `server/scan.mjs`. 비밀값 `ANTHROPIC_API_KEY`가 있어야 사진 버튼이 보인다. 선택값 `SCAN_MODEL`(기본 `claude-opus-5-6`). 사진은 D1 `class_scans`(마이그레이션 `0004_answer_photos.sql`)에 30일 보관하고, 학생마다 하루 40장까지 받는다. 체험 화면은 사진을 보내지 않고 예시 답을 쓴다.
-  - 앱: Android 2.4.0부터 `ChatScreen`이 카메라·앨범을 연다(`PhotoProvider`가 임시 파일 제공, 카메라 권한 없음). iOS는 `NSCameraUsageDescription`이 필요하다.
+  - **칸별로 잘라 읽기**(2026-12-29 추가): 답안지에는 네 귀퉁이와 네 변 가운데의 검은 정사각형, 위쪽의 24칸 코드(쪽 번호와 어느 답안지인지)가 인쇄된다. `lib/photo.mjs`가 휴대폰 화면 안에서 이 표시로 기울기·휨·그림자를 바로잡고 칸마다 잘라 확대한 뒤, 쪽 전체 사진과 함께 보낸다(`workbook/scan`의 `page`, `cells`). 서버는 그 쪽의 칸이 정확히 다 있을 때만 받는다. 코드만 못 읽으면 편 사진 한 장을 예전 방식으로 읽는다.
+  - 칸 좌표(`cellBoxes`)는 `web/workbook.css`의 `.as-*` 인쇄 치수에서 계산한 값이다. **한쪽을 바꾸면 다른 쪽도 바꾸고** 인쇄 화면에서 `.as-cell` 위치와 비교한다. 문항이나 칸을 바꾸면 코드가 달라지므로 답안지를 다시 인쇄해야 한다.
+  - **다시 찍기**: `inspect`가 흐림·그림자·어두움·너무 멀리 찍음을, `locateSheet`가 표시 없음·다른 답안지를 찾아 이유와 함께 다시 찍게 한다. 판정이 틀릴 수 있어 ‘그래도 보내기’를 둔다. 기준값은 가상 사진으로 정한 것이라 실제 사진이 모이면 조정한다.
+  - 앱(2.5.0): ‘사진 찍기’가 문서 스캔 화면을 연다. iPhone은 `SheetScanner`(VisionKit)가 `window.cnScan`으로, Android는 `ChatScreen.openScanner`(ML Kit, Play 서비스)가 파일 선택 요청으로 웹에 사진을 넘긴다. Android에서 쓸 수 없으면 카메라 앱으로 대신한다. 웹 브라우저는 일반 카메라를 쓴다. ‘앨범에서 고르기’는 그대로다. iOS는 `NSCameraUsageDescription`이 필요하다.
 - 액션: `workbook.assign`·`workbook.mark`·`workbook.reopen`(선생님), `workbook.draft`·`workbook.submit`(학생).
 
 ## 3. 소스 구조와 변경 위치
@@ -104,7 +107,7 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 | 앱 안의 선생님 화면 | `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift` | 선생님 모드 기억, 학생 보기로 바뀔 때 네이티브 복귀 |
 | 워크북·추가문항 | `lib/workbook.mjs`, `server/workbooks/`, `web/workbook-view.mjs`, `lib/domain.mjs` | 정답 비공개, 배부 규칙, 정정 시 점수·추가문항 동기화 |
 | 질문 메신저 | `web/chat.mjs`, `server/chat.mjs`, `android/.../ChatScreen.java` | 학생별 대화 범위, 안 읽은 수, Stream 키 유무에 따른 전환 |
-| 답안지 사진 채점 | `lib/sheet.mjs`, `server/scan.mjs`, `web/workbook-view.mjs` | 답안지 쪽수·칸, 정답이 AI 요청에 섞이지 않는지(`test/scan.test.mjs`), Android `PhotoProvider` |
+| 답안지 사진 채점 | `lib/sheet.mjs`, `lib/photo.mjs`, `server/scan.mjs`, `web/workbook-view.mjs` | 답안지 쪽수·칸, 정답이 AI 요청에 섞이지 않는지(`test/scan.test.mjs`), 기울기·흐림 판정(`test/photo.test.mjs`), 앱의 문서 스캔 |
 | 학생용 iOS (iPhone·iPad) | `ios/` (README.md 참고) | SwiftUI, `ios/Classnote/Core`가 NativeData·NativeDemo의 Swift 판. 규칙 변경 시 `ios/qa/` 일치 검사도 돌린다. 빌드는 `.github/workflows/ios.yml`(GitHub macOS). |
 | 웹 빌드·APK 다운로드 | `scripts/build.mjs`, `scripts/assets.mjs`, `server/site.mjs`, `web/Classnote-Native-2.0.0.apk` | 운영 다운로드는 APK MIME 타입과 첨부 파일명을 반환한다. 차기 APK 이름을 바꾸면 빌드 자산 목록·Git 예외·배포 링크도 맞춘다. |
 
@@ -146,6 +149,7 @@ TEACHER_KEY_HASH="$(node -p "require('node:crypto').createHash('sha256').update(
 - JDK 17 이상, Android SDK Platform 35, Build Tools 35.0.0, Gradle 8.9를 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
 - APK만 체험하려면 ZIP의 `web/Classnote-Native-2.0.0.apk`를 사용한다. 앱의 ‘학생 화면 체험하기’는 오프라인 가상 데이터로 동작한다. 실제 계정의 수업·점수·예약은 서버 연결이 필요하다.
 - **연결할 서버를 확인한다.** 기본 `NativeApi.HOST`는 현재 운영 HTTPS 도메인이다. 방금 실행한 PC 로컬 서버로 자동 연결되지 않는다. 개발 데이터로 앱·서버 연동을 시험할 때는 별도 테스트 HTTPS 호스트를 준비해 개발 빌드에서 사용한다.
+- 2.5.0부터 문서 스캔 라이브러리를 Google Maven에서 받는다. GitHub의 `Android app` 작업(`.github/workflows/android.yml`)이 서명 전 APK를 만든다.
 - 배포용 Linux 빌드 절차는 `android/README.md`와 `android/build-release.sh`에 있다. 기존 설치본을 업데이트하려면 동일한 패키지명과 기존 서명 키·인증서를 사용하고 버전 코드를 3보다 높인다. 키는 별도 관리 대상이며 전달 ZIP에는 없다. 개발용 서명본은 별도 테스트 기기나 에뮬레이터에서 확인한다.
 - `.openai/hosting.json`에는 기존 운영 사이트의 식별자와 바인딩 이름이 있다. 다른 환경에서 작업하면 그 환경의 테스트 사이트와 DB를 사용한다.
 
