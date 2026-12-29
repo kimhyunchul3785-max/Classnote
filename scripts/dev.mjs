@@ -7,8 +7,8 @@ import {serveSite} from '../server/site.mjs';
 const db=createTestDatabase();
 for(const file of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile('drizzle/'+file,'utf8'));
 const env={DB:db,TEACHER_KEY_HASH:process.env.TEACHER_KEY_HASH||createHash('sha256').update(randomBytes(32)).digest('hex')};
-// Optional messenger settings for local testing (see server/chat.mjs).
-for(const k of ['STREAM_API_KEY','STREAM_API_SECRET','STREAM_BASE_URL'])if(process.env[k])env[k]=process.env[k];
+// Optional messenger and answer-photo settings for local testing (see server/chat.mjs, server/scan.mjs).
+for(const k of ['STREAM_API_KEY','STREAM_API_SECRET','STREAM_BASE_URL','ANTHROPIC_API_KEY','SCAN_MODEL','SCAN_BASE_URL'])if(process.env[k])env[k]=process.env[k];
 const portIndex=process.argv.indexOf('--port');
 const port=Number(process.env.PORT || (portIndex>=0&&process.argv[portIndex+1]) || 5173);
 createServer(async (request,response)=>{

@@ -1,4 +1,5 @@
 import SwiftUI
+import VisionKit
 import WebKit
 
 /// 질문 메신저. With the server's built-in store (the current setup) the conversation is drawn natively
@@ -315,6 +316,13 @@ struct StreamChatPage: UIViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         page?.web = web
         web.navigationDelegate = context.coordinator
+        // 워크북의 '사진 찍기'가 iPhone 문서 스캔 화면을 열게 한다. 웹은 window.cnScan이 있으면 카메라 대신 이것을 쓴다.
+        if page != nil, VNDocumentCameraViewController.isSupported {
+            let scripts = web.configuration.userContentController
+            scripts.addScriptMessageHandler(context.coordinator.scanner, contentWorld: .page, name: "cnScan")
+            scripts.addUserScript(WKUserScript(source: "window.cnScan = () => window.webkit.messageHandlers.cnScan.postMessage(null);",
+                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         web.isOpaque = false
         web.backgroundColor = UIColor(Palette.bg)
         var parts = URLComponents(string: "https://\(API.host)/")!
@@ -334,12 +342,14 @@ struct StreamChatPage: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.stopLoading()
+        uiView.configuration.userContentController.removeAllScriptMessageHandlers()
         uiView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
             for c in cookies { uiView.configuration.websiteDataStore.httpCookieStore.delete(c) }
         }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
+        let scanner = SheetScanner()
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if let url = action.request.url, url.scheme == "https", url.host == API.host { decisionHandler(.allow); return }
@@ -347,6 +357,56 @@ struct StreamChatPage: UIViewRepresentable {
                 UIApplication.shared.open(url)
             }
             decisionHandler(.cancel)
+        }
+    }
+}
+
+/// 답안지 문서 스캔. Shows the system document camera, which finds the paper's edges and flattens it,
+/// and answers the page with base64 JPEGs. An empty list means the student cancelled.
+final class SheetScanner: NSObject, WKScriptMessageHandlerWithReply, VNDocumentCameraViewControllerDelegate {
+    private var reply: ((Any?, String?) -> Void)?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == API.host, reply == nil,
+              var top = message.webView?.window?.rootViewController else { replyHandler(nil, "unavailable"); return }
+        while let next = top.presentedViewController { top = next }
+        reply = replyHandler
+        let camera = VNDocumentCameraViewController()
+        camera.delegate = self
+        top.present(camera, animated: true)
+    }
+
+    private func finish(_ controller: UIViewController, _ pages: [String]?, _ error: String? = nil) {
+        controller.dismiss(animated: true)
+        reply?(pages, error)
+        reply = nil
+    }
+
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        var pages: [String] = []
+        for index in 0..<min(scan.pageCount, 4) {
+            autoreleasepool {
+                if let jpeg = SheetScanner.jpeg(scan.imageOfPage(at: index)) { pages.append(jpeg.base64EncodedString()) }
+            }
+        }
+        finish(controller, pages)
+    }
+    func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { finish(controller, []) }
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+        finish(controller, nil, "failed")
+    }
+
+    /// The page works at 3600 px on the long side, so a larger picture only costs time.
+    private static func jpeg(_ image: UIImage) -> Data? {
+        let width = image.size.width * image.scale, height = image.size.height * image.scale
+        let ratio = min(1, 3600 / max(width, height, 1))
+        let size = CGSize(width: (width * ratio).rounded(), height: (height * ratio).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.88) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
 }

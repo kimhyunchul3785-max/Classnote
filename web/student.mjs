@@ -184,7 +184,7 @@ export function mountStudent(root,ctx){
   // 워크북은 입력 중인 답을 지키기 위해 새 상태가 와도 화면을 다시 그리지 않는다.
   function openBook(id){
     dismiss(false);book?.destroy();notice='';page='workbook';
-    book=mountWorkbook(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,open:ctx.openWorkbook,act:ctx.act,onClose:()=>navigate('tasks')});
+    book=mountWorkbook(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,open:ctx.openWorkbook,act:ctx.act,scan:ctx.scanWorkbook,onClose:()=>navigate('tasks')});
     repaint();window.scrollTo(0,0);
   }
   function closeBook(){book?.save();book?.destroy();book=null;}

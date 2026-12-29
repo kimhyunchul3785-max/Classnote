@@ -1,0 +1,39 @@
+name: Android app
+
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Unsigned on purpose: the release key stays outside GitHub (see android/README.md).
+      - name: Build
+        run: cd android && gradle --console=plain assembleRelease lintVitalRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Classnote-android
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk

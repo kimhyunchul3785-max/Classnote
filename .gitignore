@@ -14,3 +14,6 @@ ios/Classnote.xcodeproj/
 ios/DerivedData/
 .DS_Store
 xcuserdata/
+android/.gradle/
+android/build/
+android/app/build/

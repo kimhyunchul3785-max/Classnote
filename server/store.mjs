@@ -16,13 +16,14 @@ export async function view(db, actor) {
   const {state,version} = await snapshot(db);
   return {actor,version,state:projectState(state,actor)};
 }
-export async function workbook(db, actor, body) {
+export async function workbook(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
-  return {version,...openWorkbook(state,actor,body,library)};
+  // photo: 답안지 사진을 읽을 수 있게 설정된 서버인지 알려 준다.
+  return {version,photo:Boolean(env.ANTHROPIC_API_KEY),...openWorkbook(state,actor,body,library)};
 }
 const invalid = (message,status) => Object.assign(new Error(message),{status});
 
-export async function mutate(db, actor, action, auth) {
+export async function mutate(db, actor, action, auth, apply = applyAction) {
   for (let attempt=0;attempt<7;attempt++) {
     const {state,version} = await snapshot(db);
     const oldPhone = action.type === 'student.save' && state.students.find(s=>s.id===action.id)?.phone;
@@ -30,7 +31,7 @@ export async function mutate(db, actor, action, auth) {
     for (const [kind,list] of Object.entries(state)) {
       for (const row of list) before.set(kind+':'+row.id,JSON.stringify(row));
     }
-    const result = applyAction(state,actor,action,Date.now(),library);
+    const result = apply(state,actor,action,Date.now(),library);
     // NOT NULL aborts the whole batch if a concurrent writer already committed this revision.
     const statements = [db.prepare('INSERT INTO class_clock(id,rev) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET rev=CASE WHEN rev=? THEN excluded.rev ELSE NULL END').bind(version+1,version)];
     if (actor.role === 'student') {
@@ -67,7 +68,7 @@ export async function mutate(db, actor, action, auth) {
       if(actor.role==='student' && !await db.prepare('SELECT 1 FROM class_sessions WHERE token=? AND expires>?').bind(auth.token,Date.now()).first()) throw invalid('인증이 만료되었습니다. 다시 로그인해 주세요.',401);
       throw error;
     }
-    return {actor,state:projectState(state,actor),version:version+1,result:{id:result.id}};
+    return {actor,state:projectState(state,actor),version:version+1,result:{id:result.id},...(apply===applyAction ? {} : {row:result})};
   }
   throw invalid('다른 변경 사항이 먼저 저장되었습니다. 다시 시도해 주세요.',409);
 }

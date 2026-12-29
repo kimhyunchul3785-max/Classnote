@@ -123,6 +123,11 @@ public final class MainActivity extends Activity {
         if (teacher != null) teacher.pause();
         super.onPause();
     }
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ChatScreen.PICK_PHOTOS && chat != null) chat.onPhotos(result, data);
+        if (request == ChatScreen.SCAN_SHEET && chat != null) chat.onScan(result, data);
+    }
     @Override public void onDestroy() {
         generation++;
         clock.removeCallbacks(tick);

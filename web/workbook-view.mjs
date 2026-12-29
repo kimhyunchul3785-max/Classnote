@@ -1,4 +1,6 @@
 import {passageOf} from '/workbook.mjs';
+import {sheetPages,sheetCode,codeX,MIDS} from '/sheet.mjs';
+import {toGray,locateSheet,inspect,flatten} from '/photo.mjs';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const circled=n=>'①②③④⑤⑥⑦⑧⑨'[n-1]||n;
@@ -40,6 +42,30 @@ function whyList(extras,polite){
 }
 const conceptTags=q=>q.concepts.map(c=>'<span class="wb-tag">'+esc(c)+'</span>').join('');
 
+// 전용 답안지. 학생은 워크북에 푼 답을 이 종이에만 옮겨 적고 사진으로 보낸다. 칸 배치는 lib/sheet.mjs가 정한다.
+function answerSheetHTML(data,named){
+  const pages=sheetPages(data.book.questions),mm=n=>'height:'+n.toFixed(2)+'mm';
+  const cell=c=>'<div class="as-cell'+(c.marks?' is-marks':'')+'" style="'+mm(c.height)+'">'+(c.label?'<small>'+esc(c.label)+'</small>':'')+
+    (c.marks?'<p>'+c.marks.map(m=>'<span'+(m.length>1?' lang="en"':'')+'>'+esc(m)+'</span>').join('')+'</p>':c.written?'<i></i><i></i>':'<i></i>')+'</div>';
+  return pages.map((columns,i)=>'<section class="as-page"><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b>'+
+    MIDS.map(([x,y])=>'<i class="as-mark" style="left:'+(x-2)+'mm;top:'+(y-2)+'mm"></i>').join('')+
+    sheetCode(data.book,i+1).map((on,n)=>on?'<i class="as-bit" style="left:'+(codeX(n)-1.5)+'mm"></i>':'').join('')+
+    '<header><div><h1>'+esc(data.title)+' <span>답안지</span></h1>'+(i?'':'<p>워크북에 푼 답만 옮겨 적고 이 종이를 찍어 제출하세요. 본문 표현이 길면 <b>첫 두 단어 ~ 마지막 두 단어</b>로 줄여 써도 됩니다. 고른 번호나 낱말에는 V 표시를 하세요.</p>')+'</div>'+
+    '<div class="as-name">이름 <u>'+esc(named?data.studentName||'':'')+'</u></div><strong>'+(i+1)+' / '+pages.length+'</strong></header>'+
+    '<div class="as-cols">'+columns.map(col=>'<div>'+col.map(r=>r.head?'<h2>지문 '+esc(r.head)+'</h2>':'<div class="as-q" style="'+mm(r.height)+'"><b>'+(r.id.includes('-')?'Q'+r.id.split('-')[1]:r.id)+'</b><div>'+r.cells.map(cell).join('')+'</div></div>').join('')+'</div>').join('')+'</div></section>').join('');
+}
+function printHTML(html,name){
+  document.querySelector('.wb-print')?.remove();
+  const box=document.createElement('div');box.className='wb wb-print';box.innerHTML=html;
+  document.body.append(box);
+  const title=document.title;document.title=name;
+  const done=()=>{document.title=title;box.remove();window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  window.print();
+}
+/** 답안지만 인쇄한다. 이름 칸을 비워 두면 한 장을 여러 명에게 복사해 나눠 줄 수 있다. */
+export function printAnswerSheet(data,named=false){printHTML(answerSheetHTML(data,named),data.title+' 답안지');}
+
 // 인쇄용 한 부: 학생 이름, 배정 이유, 지문, 문항과 답 쓸 자리. 정답과 해설은 넣지 않는다.
 function sheetHTML(data){
   const extra=data.book.stage==='extra';
@@ -52,18 +78,58 @@ function sheetHTML(data){
 }
 /** 인쇄 창을 연다. 브라우저의 ‘PDF로 저장’으로 학생별 PDF를 만들 수 있다. sheets = workbook/open 응답 배열, 학생마다 새 쪽에서 시작한다. */
 export function printWorkbooks(sheets){
-  document.querySelector('.wb-print')?.remove();
-  const box=document.createElement('div');box.className='wb wb-print';box.innerHTML=sheets.map(sheetHTML).join('');
-  document.body.append(box);
-  const title=document.title;document.title=sheets.length===1?sheets[0].title+' '+(sheets[0].studentName||''):sheets[0].title+' 학생별';
-  const done=()=>{document.title=title;box.remove();window.removeEventListener('afterprint',done);};
-  window.addEventListener('afterprint',done);
-  window.print();
+  // 추가문항은 학생마다 문항이 달라서 그 학생의 답안지를 뒤에 붙인다.
+  printHTML(sheets.map(s=>sheetHTML(s)+(s.book.stage==='extra'?answerSheetHTML(s,true):'')).join(''),sheets.length===1?sheets[0].title+' '+(sheets[0].studentName||''):sheets[0].title+' 학생별');
 }
 
-/** 학생용: 풀이, 제출, 채점 결과. deps = {open, act, studentId, embedded, onClose, onDone} */
+// 휴대폰 사진을 서버가 받을 크기의 JPEG로 줄인다. 글씨가 읽히도록 긴 변은 2000px 안팎을 유지한다.
+async function shrink(file){
+  let image;
+  try{image=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{throw new Error('사진을 열지 못했어요. 다른 사진으로 다시 시도해 주세요.');}
+  for(const [side,quality] of [[2100,.75],[2000,.6],[1700,.55]]){
+    const scale=Math.min(1,side/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
+    canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+    const pen=canvas.getContext('2d');pen.fillStyle='#fff';pen.fillRect(0,0,canvas.width,canvas.height);pen.drawImage(image,0,0,canvas.width,canvas.height);
+    const url=canvas.toDataURL('image/jpeg',quality);
+    if(url.length<1450000)return url;
+  }
+  throw new Error('사진이 너무 커요. 다시 찍어 주세요.');
+}
+
+const jpeg=(image,quality)=>{
+  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+  const pen=canvas.getContext('2d'),out=pen.createImageData(image.width,image.height);
+  for(let i=0,j=0;i<image.data.length;i++,j+=4){out.data[j]=out.data[j+1]=out.data[j+2]=image.data[i];out.data[j+3]=255;}
+  pen.putImageData(out,0,0);return canvas.toDataURL('image/jpeg',quality);
+};
+const RETAKE={
+  none:'네 모서리의 검은 표시를 찾지 못했어요. 답안지 한 쪽이 모두 보이게 찍어 주세요.',
+  foreign:'이 워크북의 답안지가 아닌 것 같아요. 제목과 주차를 확인해 주세요.',
+  far:'답안지가 작게 찍혔어요. 조금 더 가까이에서 찍어 주세요.',
+  blur:'사진이 흔들렸거나 초점이 맞지 않아요. 휴대폰을 잠깐 멈추고 찍어 주세요.',
+  dark:'사진이 너무 어두워요. 밝은 곳에서 찍어 주세요.',
+  shadow:'답안지에 그림자가 짙어요. 그림자가 비켜난 곳에서 찍어 주세요.',
+};
+/** 사진을 펴서 칸별로 자르고, 읽기 어려운 사진이면 이유를 함께 돌려준다. → {problems, page?, url, cells?} */
+async function prepare(file,book){
+  let image;
+  try{image=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{throw new Error('사진을 열지 못했어요. 다른 사진으로 다시 시도해 주세요.');}
+  const scale=Math.min(1,3600/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
+  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const pen=canvas.getContext('2d',{willReadFrequently:true});pen.fillStyle='#fff';pen.fillRect(0,0,canvas.width,canvas.height);pen.drawImage(image,0,0,canvas.width,canvas.height);
+  image.close?.();
+  const gray=toGray(pen.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  canvas.width=canvas.height=0;
+  const found=locateSheet(gray,book,sheetPages(book.questions).length);
+  if(!found.map)return {problems:[found.status],url:await shrink(file)};
+  const {page,cells}=flatten(gray,found,book),{problems}=inspect(gray,found);
+  return {problems,page:found.page,url:jpeg(page,.75),cells:cells.length?Object.fromEntries(cells.map(c=>[c.key,jpeg(c,.8).split(',')[1]])):undefined};
+}
+const fromBase64=text=>new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type:'image/jpeg'});
+
+/** 학생용: 풀이, 답안지 사진 제출, 채점 결과. deps = {open, act, scan, studentId, embedded, onClose, onDone} */
 export function mountWorkbook(el,assignmentId,deps){
-  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false;
+  let data=null,page=0,view='solve',filter='wrong',answers={},dirty=false,saving=null,saved='',error='',busy=false,showText=true,picking=null,timer=null,gone=false,shots=[],shotNo=0,reading=0,replacing='';
   const key=()=>'cn-wb-'+deps.studentId+'-'+assignmentId;
   el.className='wb';
   const passage=()=>data.book.passages[page];
@@ -77,7 +143,7 @@ export function mountWorkbook(el,assignmentId,deps){
   // 답은 입력하는 즉시 이 기기에, 지문을 넘기거나 잠시 멈추면 서버에 저장한다.
   async function save(){
     if(saving)await saving;
-    if(!dirty||view!=='solve'||!data||data.submittedAt)return;
+    if(!dirty||view==='result'||!data||data.submittedAt)return;
     dirty=false;status('저장 중');
     saving=deps.act({type:'workbook.draft',assignmentId,answers}).then(()=>{if(!dirty){forget();status('저장됨');}},()=>{dirty=true;status('이 기기에만 저장됨');}).finally(()=>{saving=null;});
     await saving;
@@ -90,6 +156,7 @@ export function mountWorkbook(el,assignmentId,deps){
     const progress=el.querySelector('.wb-count');if(progress)progress.textContent=count()+' / '+data.book.questions.length;
   }
   async function load(id=assignmentId){
+    if(id!==assignmentId)shots=[];
     assignmentId=id;data=null;error='';page=0;picking=null;draw();
     try{
       const next=await deps.open({assignmentId});
@@ -107,12 +174,12 @@ export function mountWorkbook(el,assignmentId,deps){
     }catch(e){if(!gone)error=e?.message||'워크북을 열지 못했어요.';}
     if(!gone)draw(true);
   }
-  function fieldHTML(q,f,i){
+  function fieldHTML(q,f,i,compact=false){
     const row=answers[q.id]||[],label=f.label?'<span class="wb-label">'+esc(f.label)+'</span>':'',name=q.id+':'+i;
     if(f.given)return '<div class="wb-field">'+label+'<p class="wb-given">'+esc(f.given)+'</p></div>';
     if(f.options)return '<div class="wb-field" role="group" aria-label="'+esc(f.label)+'">'+label+'<div class="wb-pills">'+f.options.map((o,n)=>'<button type="button" class="wb-pill" data-wb="option" data-id="'+q.id+'" data-cell="'+i+'" data-value="'+(n+1)+'" aria-pressed="'+(row[i]===String(n+1))+'">'+esc(o)+'</button>').join('')+'</div></div>';
     return '<div class="wb-field"><label>'+(label||'<span class="wb-label">답</span>')+'<textarea rows="1" maxlength="600" data-name="'+name+'" data-id="'+q.id+'" data-cell="'+i+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="'+(f.written?'우리말로 쓰기':'본문 표현 쓰기')+'">'+esc(row[i]||'')+'</textarea></label>'+
-      (f.written?'':'<button type="button" class="wb-pickbtn" data-wb="pick" data-name="'+name+'" aria-pressed="'+(picking?.name===name)+'">본문에서 고르기</button>')+'</div>';
+      (f.written||compact?'':'<button type="button" class="wb-pickbtn" data-wb="pick" data-name="'+name+'" aria-pressed="'+(picking?.name===name)+'">본문에서 고르기</button>')+'</div>';
   }
   function questionHTML(q){
     const row=answers[q.id]||[];
@@ -128,10 +195,78 @@ export function mountWorkbook(el,assignmentId,deps){
   function chips(){
     return '<div class="wb-chips" role="group" aria-label="지문 번호">'+data.book.passages.map((p,i)=>'<button type="button" class="wb-chip'+(questionsOf(p.no).every(q=>answered(q,answers[q.id]))?' is-done':'')+'" data-wb="page" data-page="'+i+'"'+(i===page?' aria-current="true"':'')+' aria-label="'+p.no+'번 지문">'+p.no+'</button>').join('')+'</div>';
   }
-  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button><button type="button" class="wb-back wb-printbtn" data-wb="print">인쇄용 PDF</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
+  // 답안지 사진 제출: 찍기 → 읽은 답 확인 → 제출
+  const pageCount=()=>sheetPages(data.book.questions).length;
+  const readPages=()=>data.scan?.pages||[];
+  const canScan=()=>Boolean(data.photo&&deps.scan);
+  function scanCard(){
+    if(!canScan())return '';
+    const done=readPages();
+    return '<section class="wb-card wb-scancard"><div><h2>종이 답안지에 풀었나요?</h2><p>'+(done.length?'답안지 '+done.join(', ')+'쪽을 읽었어요. 읽은 답을 확인하고 제출하세요.':'답안지 '+pageCount()+'쪽만 찍으면 답이 자동으로 입력돼요.')+'</p></div><button type="button" class="wb-btn lime" data-wb="'+(done.length?'check':'scan')+'">'+(done.length?'읽은 답 확인':'답안지 사진으로 제출')+'</button></section>';
+  }
+  function shotHTML(s){
+    return '<li'+(s.state==='retake'?' class="is-retake"':'')+'>'+(s.url?'<img src="'+s.url+'" alt="">':'<i></i>')+'<div><b>'+(s.state==='done'?'답안지 '+s.page+'쪽':'답안지 사진')+'</b><span role="status">'+(s.state==='checking'?'사진 상태를 확인하는 중이에요…':s.state==='reading'?'글씨를 읽는 중이에요…':s.state==='wait'?'차례를 기다리는 중이에요':s.state==='done'?s.count+'문항을 읽었어요':esc(s.error))+'</span></div>'+(s.state==='retake'?'<nav><button type="button" class="wb-btn primary" data-wb="retake" data-id="'+s.id+'">다시 찍기</button><button type="button" class="wb-link" data-wb="sendanyway" data-id="'+s.id+'">그래도 보내기</button></nav>':'')+(s.state==='failed'?'<button type="button" class="wb-pickbtn" data-wb="reshoot" data-id="'+s.id+'">다시 보내기</button>':'')+'</li>';
+  }
+  function scanHTML(){
+    const total=pageCount(),done=readPages(),busyShots=shots.some(s=>['wait','checking','reading'].includes(s.state));
+    return head('답안지만 찍으면 돼요. 워크북은 찍지 않아도 돼요.')+'<section class="wb-card wb-scan"><div class="wb-pages">'+Array.from({length:total},(_,i)=>'<span class="'+(done.includes(i+1)?'is-done':'')+'">'+(i+1)+'쪽'+(done.includes(i+1)?' 읽음':'')+'</span>').join('')+'</div>'+
+      '<ul class="wb-tips"><li>한 쪽씩, 네 모서리의 검은 표시가 모두 보이게 찍어 주세요.</li><li>밝은 곳에서 그림자 없이 위에서 똑바로 찍어 주세요.</li></ul>'+
+      '<div class="wb-shoot"><button type="button" class="wb-btn primary" data-wb="camera">사진 찍기</button><button type="button" class="wb-btn" data-wb="album">앨범에서 고르기</button></div>'+
+      (shots.length?'<ul class="wb-shots" aria-live="polite">'+shots.map(shotHTML).join('')+'</ul>':'')+
+      '<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="solve">직접 입력하기</button><button type="button" class="wb-btn primary" data-wb="check"'+(done.length&&!busyShots?'':' disabled')+'>'+(done.length&&done.length<total&&!busyShots?done.length+'쪽만 읽음 · 답 확인':'읽은 답 확인')+'</button></nav></section>';
+  }
+  function addShots(files){
+    shots=shots.filter(s=>s.id!==replacing);replacing='';
+    for(const file of files.slice(0,8))shots.push({id:String(++shotNo),file,url:'',state:'wait'});
+    error='';if(view!=='scan')view='scan';draw();pump();
+  }
+  // 앱에서는 휴대폰의 문서 스캔 화면을, 웹에서는 카메라를 연다. iPhone 앱은 window.cnScan으로, Android 앱은 파일 선택 요청을 받아서 연결한다.
+  async function shoot(){
+    if(typeof window.cnScan!=='function'){camera.click();return;}
+    try{const list=await window.cnScan();if(!gone&&Array.isArray(list)&&list.length)addShots(list.map(fromBase64));}
+    catch{camera.click();}
+  }
+  // 두 장까지 함께 읽는다. 쪽 번호는 서버가 사진에서 알아내므로 찍는 순서는 상관없다.
+  async function pump(){
+    const s=shots.find(x=>x.state==='wait');
+    if(gone||!s||reading>=2)return;
+    const forId=assignmentId;
+    reading++;s.state=s.ready?'reading':'checking';if(view==='scan')draw();pump();
+    try{
+      if(!s.ready){
+        await new Promise(done=>setTimeout(done,30));   // 계산이 화면을 잠깐 멈추므로 진행 표시를 먼저 그린다.
+        s.ready=await prepare(s.file,data.book);s.file=null;s.url=s.ready.url;
+        if(gone||assignmentId!==forId)return;
+        if(s.ready.problems.length){s.state='retake';s.error=s.ready.problems.map(p=>RETAKE[p]).join(' ');return;}
+        s.state='reading';if(view==='scan')draw();
+      }
+      const {page,cells}=s.ready,r=await deps.scan({assignmentId:forId,photo:s.url.split(',')[1],...(cells?{page,cells}:{})});
+      if(gone||assignmentId!==forId)return;
+      Object.assign(s,{state:'done',page:r.page,count:Object.keys(r.answers).length,ready:null});
+      shots=shots.filter(x=>x===s||!(x.state==='done'&&x.page===r.page||x.state==='retake'&&x.ready.page===r.page));
+      answers={...answers,...r.answers};data.scan={pages:r.pages,unsure:r.unsure};dirty=true;remember();
+    }catch(e){s.state='failed';s.error=e?.message||'사진을 읽지 못했어요.';}
+    finally{reading--;if(!gone){if(view==='scan')draw();pump();}}
+  }
+  function checkRow(q){
+    const row=answers[q.id]||[];
+    const body=q.type==='choice'||q.type==='multi'?'<div class="wb-pills" role="'+(q.type==='choice'?'radiogroup':'group')+'">'+q.choices.map((c,i)=>'<button type="button" class="wb-choice is-mini" role="'+(q.type==='choice'?'radio':'checkbox')+'" aria-checked="'+row.map(String).includes(String(i+1))+'" data-wb="choose" data-id="'+q.id+'" data-value="'+(i+1)+'" aria-label="'+esc(c)+'">'+esc(q.marks?q.marks[i]:q.choices.length<=3&&c.length<=16?c:circled(i+1))+'</button>').join('')+'</div>'
+      :'<div class="wb-fields">'+q.fields.map((f,i)=>f.given?'':fieldHTML(q,f,i,true)).join('')+'</div>';
+    return '<div class="wb-rq"><details><summary><b>'+questionName(q.id)+'</b></summary><p class="wb-prompt">'+esc(q.prompt)+'</p></details>'+body+'</div>';
+  }
+  function checkHTML(){
+    const qs=data.book.questions,unsure=new Set(data.scan?.unsure||[]),blank=qs.filter(q=>!unsure.has(q.id)&&!answered(q,answers[q.id]));
+    const first=qs.filter(q=>unsure.has(q.id)),rest=qs.filter(q=>!first.includes(q)&&!blank.includes(q)),missing=pageCount()-readPages().length;
+    const group=(title,note,list)=>list.length?'<section class="wb-card"><h2 class="wb-h">'+title+' <small>'+list.length+'문항</small></h2>'+(note?'<p class="wb-from">'+note+'</p>':'')+list.map(checkRow).join('')+'</section>':'';
+    return head('답안지에 쓴 것과 다르게 읽힌 곳만 고치면 돼요. <span class="wb-saved" role="status">'+esc(saved)+'</span>')+
+      (missing>0?'<p class="wb-error">답안지 '+pageCount()+'쪽 가운데 '+missing+'쪽을 아직 읽지 않았어요. <button type="button" class="wb-link" data-wb="scan">나머지 찍기</button></p>':'')+
+      '<div class="wb-result">'+group('한 번 더 확인해 주세요','글씨가 흐리거나 여러 가지로 읽혔어요. 선생님도 사진과 함께 확인해요.',first)+group('답이 없는 문항','답안지가 비어 있었어요. 비워 두면 오답으로 채점돼요.',blank)+group('읽은 답','',rest)+
+      '<section class="wb-card wb-confirm"><strong><span class="wb-count">'+count()+' / '+qs.length+'</span></strong><p>제출하면 바로 채점되고 답을 고칠 수 없어요.</p><nav class="wb-foot"><button type="button" class="wb-btn" data-wb="scan">사진 더 찍기</button><button type="button" class="wb-btn primary" data-wb="submit"'+(count()?'':' disabled')+'>제출하기</button></nav></section></div>';
+  }
+  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button><button type="button" class="wb-back wb-printbtn" data-wb="print">인쇄용 PDF</button><button type="button" class="wb-back wb-printbtn" data-wb="sheet">답안지 PDF</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
   function solveHTML(){
     const p=passage(),last=page===data.book.passages.length-1;
-    return head((data.book.stage==='main'?'답을 입력해 제출하면 바로 채점돼요 · ':'')+'마감 '+esc(dueText(data.due))+' · 입력한 답 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+chips()+
+    return head((data.book.stage==='main'?'답을 입력해 제출하면 바로 채점돼요 · ':'')+'마감 '+esc(dueText(data.due))+' · 입력한 답 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+scanCard()+chips()+
       '<div class="wb-cols'+(showText?'':' is-folded')+'"><article class="wb-card wb-passage'+(showText?'':' is-folded')+'"><h2>'+p.no+' <span>'+esc(p.heading)+'</span><button type="button" class="wb-fold" data-wb="text" aria-expanded="'+showText+'">'+(showText?'지문 접기':'지문 보기')+'</button></h2><p class="wb-hint" role="status" hidden></p>'+(showText?passageHTML(p):'')+'</article>'+
       '<div class="wb-qs">'+questionsOf(p.no).map(questionHTML).join('')+
       '<nav class="wb-foot">'+(page?'<button type="button" class="wb-btn" data-wb="page" data-page="'+(page-1)+'">이전 지문</button>':'')+
@@ -161,7 +296,7 @@ export function mountWorkbook(el,assignmentId,deps){
   }
   function draw(top=false){
     if(gone)return;
-    el.innerHTML=(error?'<p class="wb-error" role="alert">'+esc(error)+'</p>':'')+(data?({solve:solveHTML,confirm:confirmHTML,result:resultHTML}[view])():error?'<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="retry">다시 열기</button></nav>':'<p class="wb-empty">워크북을 여는 중이에요…</p>');
+    el.innerHTML=(error?'<p class="wb-error" role="alert">'+esc(error)+'</p>':'')+(data?({solve:solveHTML,scan:scanHTML,check:checkHTML,confirm:confirmHTML,result:resultHTML}[view])():error?'<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="retry">다시 열기</button></nav>':'<p class="wb-empty">워크북을 여는 중이에요…</p>');
     el.querySelectorAll('textarea').forEach(grow);
     el.querySelector('.wb-chip[aria-current]')?.scrollIntoView({block:'nearest',inline:'center'});
     if(top)window.scrollTo(0,0);
@@ -215,6 +350,14 @@ export function mountWorkbook(el,assignmentId,deps){
     const act=b.dataset.wb,id=b.dataset.id;
     if(act==='retry')load();
     if(act==='print')printWorkbooks([data]);
+    if(act==='sheet')printAnswerSheet(data,true);
+    if(act==='camera'){replacing='';shoot();}
+    if(act==='retake'){replacing=id;shoot();}
+    if(act==='sendanyway'){const s=shots.find(x=>x.id===id);if(s){s.state='wait';draw();pump();}}
+    if(act==='album'){replacing='';album.click();}
+    if(act==='scan'){stopPicking();save();view='scan';draw(true);}
+    if(act==='check'){save();view='check';draw(true);}
+    if(act==='reshoot'){const s=shots.find(x=>x.id===id);if(s){s.state='wait';draw();pump();}}
     if(act==='close')save().finally(()=>deps.onClose?.());
     if(act==='page')turn(Number(b.dataset.page));
     if(act==='review'){stopPicking();save().then(()=>{view='confirm';draw(true);});}
@@ -239,21 +382,38 @@ export function mountWorkbook(el,assignmentId,deps){
     }
   }
   const input=e=>{if(e.target.matches('textarea[data-name]')){grow(e.target);typed(e.target);}};
+  // 앞 장을 읽는 동안 다음 장을 찍어도 화면이 새로 그려지며 사진을 잃지 않게, 파일 입력은 화면 밖에 하나씩만 둔다.
+  const picker=camera=>{
+    const node=document.createElement('input');node.type='file';node.accept='image/*';node.className='wb-file';node.tabIndex=-1;node.setAttribute('aria-hidden','true');
+    node.multiple=true;if(camera)node.setAttribute('capture','environment');
+    node.addEventListener('change',()=>{const files=[...node.files];node.value='';if(files.length&&!gone)addShots(files);});
+    document.body.append(node);return node;
+  };
+  const camera=picker(true),album=picker(false);
   const hidden=()=>{if(document.hidden)save();};
   el.addEventListener('click',clicked);el.addEventListener('input',input);document.addEventListener('visibilitychange',hidden);
   // iPhone 앱은 화면을 닫기 직전에 이 함수로 마지막 답까지 저장한다.
   if(deps.embedded)window.cnSaveWorkbook=save;
   load();
-  return {el,save,destroy(){gone=true;clearTimeout(timer);el.removeEventListener('click',clicked);el.removeEventListener('input',input);document.removeEventListener('visibilitychange',hidden);}};
+  return {el,save,destroy(){gone=true;clearTimeout(timer);el.removeEventListener('click',clicked);el.removeEventListener('input',input);camera.remove();album.remove();document.removeEventListener('visibilitychange',hidden);}};
 }
 
 /** 선생님용: 문항별 답안 확인, 정오 정정. deps = {open, act, notify, openExtra, onChange} */
 export function mountWorkbookReview(el,ids,deps){
-  let data=null,filter='',busy=false,error='',gone=false,whyOpen=true;
+  let data=null,filter='',busy=false,error='',gone=false,whyOpen=true,photosOpen=true,zoom=0;
+  let photos={};
   el.className='wb wb-review';
+  // 학생이 보낸 답안지 사진. 누르면 크게 본다.
+  async function loadPhotos(){
+    for(const page of data?.scan?.pages||[])if(!photos[page]){
+      try{photos[page]=(await deps.photo({...ids,page})).photo;}catch(e){photos[page]={error:e?.message||'사진을 불러오지 못했습니다.'};}
+      if(!gone)draw();
+    }
+  }
+  const photosHTML=()=>data.scan?.pages.length?'<details class="wb-whybox wb-photos"'+(photosOpen?' open':'')+'><summary>학생이 찍은 답안지 '+data.scan.pages.length+'쪽</summary><div>'+data.scan.pages.map(p=>{const v=photos[p];return typeof v==='string'?'<button type="button" data-wb="zoom" data-page="'+p+'" aria-label="답안지 '+p+'쪽 크게 보기" aria-pressed="'+(zoom===p)+'"><img src="'+v+'" alt="답안지 '+p+'쪽"></button>':'<p class="wb-from">'+p+'쪽 · '+esc(v?.error||'불러오는 중입니다…')+'</p>';}).join('')+'</div></details>':'';
   async function load(){
-    try{data=await deps.open(ids);if(!filter)filter=!data.results?'all':data.result.review?'review':'wrong';}catch(e){error=e?.message||'답안을 불러오지 못했습니다.';}
-    draw();
+    try{const first=!data;data=await deps.open(ids);if(first&&data.scan)whyOpen=false;if(!filter)filter=!data.results?'all':data.result.review?'review':'wrong';}catch(e){error=e?.message||'답안을 불러오지 못했습니다.';}
+    draw();if(deps.photo)loadPhotos();
   }
   function draw(){
     if(gone)return;
@@ -263,13 +423,13 @@ export function mountWorkbookReview(el,ids,deps){
     const list=data.book.questions.filter(q=>filter==='all'||!results||(filter==='review'?results[q.id].review:!results[q.id].ok));
     const totals=results?[['review','확인할 답 '+r.review],['wrong','틀린 문항 '+(r.total-r.correct)],['all','전체 '+r.total]]:[];
     el.innerHTML=(error?'<p class="wb-error" role="alert">'+esc(error)+'</p>':'')+
-      (results?'<div class="wb-summary"><strong>'+r.correct+'<small> / '+r.total+'문항 정답</small></strong>'+data.extras.map(x=>'<button type="button" class="wb-btn" data-wb="extra" data-id="'+esc(x.id)+'">추가문항 '+x.items.length+'개 · '+(x.submitted?'제출 완료':'제출 전')+'</button>').join('')+'</div>'+(data.extras.length?'<details class="wb-whybox"'+(whyOpen?' open':'')+'><summary>추가문항 배정 이유 '+data.extras.reduce((n,x)=>n+x.items.length,0)+'개</summary>'+whyList(data.extras,false)+'</details>':'')+'<div class="wb-pills">'+totals.map(([k,l])=>'<button type="button" class="wb-pill" data-wb="filter" data-value="'+k+'" aria-pressed="'+(filter===k)+'">'+l+'</button>').join('')+'</div>'
+      (results?'<div class="wb-summary"><strong>'+r.correct+'<small> / '+r.total+'문항 정답</small></strong>'+data.extras.map(x=>'<button type="button" class="wb-btn" data-wb="extra" data-id="'+esc(x.id)+'">추가문항 '+x.items.length+'개 · '+(x.submitted?'제출 완료':'제출 전')+'</button>').join('')+'</div>'+photosHTML()+(data.extras.length?'<details class="wb-whybox"'+(whyOpen?' open':'')+'><summary>추가문항 배정 이유 '+data.extras.reduce((n,x)=>n+x.items.length,0)+'개</summary>'+whyList(data.extras,false)+'</details>':'')+'<div class="wb-pills">'+totals.map(([k,l])=>'<button type="button" class="wb-pill" data-wb="filter" data-value="'+k+'" aria-pressed="'+(filter===k)+'">'+l+'</button>').join('')+'</div>'
         :'<p class="wb-from">아직 제출하지 않았습니다. 아래에서 문항과 정답을 미리 볼 수 있습니다.</p>')+
       list.map(q=>{const v=results?.[q.id],extras=linked.get(q.id);
-        return '<div class="wb-rq" id="wb-r-'+q.id+'"><div class="wb-qhead"><b>'+questionName(q.id)+'</b>'+conceptTags(q)+(v?.review?'<span class="wb-tag line">확인 필요</span>':'')+(q.draft?'<span class="wb-tag line">정답 초안</span>':'')+
+        return '<div class="wb-rq" id="wb-r-'+q.id+'"><div class="wb-qhead"><b>'+questionName(q.id)+'</b>'+conceptTags(q)+(v?.review?'<span class="wb-tag line">확인 필요</span>':'')+(v&&data.scan?.unsure.includes(q.id)?'<span class="wb-tag line">글씨 불확실</span>':'')+(data.scan?.read?.[q.id]?'<span class="wb-tag line">학생이 고침</span>':'')+(q.draft?'<span class="wb-tag line">정답 초안</span>':'')+
           (v?'<span class="wb-judge" role="group" aria-label="정오 정정"><button type="button" data-wb="mark" data-id="'+q.id+'" data-value="1" aria-pressed="'+v.ok+'">맞음</button><button type="button" data-wb="mark" data-id="'+q.id+'" data-value="" aria-pressed="'+!v.ok+'">틀림</button></span>':'')+'</div>'+
           (q.why?'<p class="wb-why"><b>배정 이유</b>'+esc(whyText(q.why,false))+'</p>':'')+
-          '<p class="wb-prompt">'+esc(q.prompt)+'</p><dl>'+(v?'<div><dt>학생 답</dt><dd>'+shownAnswer(q,data.answers[q.id])+'</dd></div>':'')+'<div><dt>정답</dt><dd>'+shownSolution(q)+'</dd></div></dl>'+
+          '<p class="wb-prompt">'+esc(q.prompt)+'</p><dl>'+(v?'<div><dt>학생 답</dt><dd>'+shownAnswer(q,data.answers[q.id])+'</dd></div>':'')+(data.scan?.read?.[q.id]?'<div><dt>사진</dt><dd>'+shownAnswer(q,data.scan.read[q.id])+'</dd></div>':'')+'<div><dt>정답</dt><dd>'+shownSolution(q)+'</dd></div></dl>'+
           (extras?'<p class="wb-from">이 오답으로 배정된 추가문항 '+esc(extras.map(questionName).join(', '))+'</p>':'')+'</div>';}).join('')+
       (list.length?'':'<p class="wb-empty">'+(filter==='review'?'확인할 답이 없습니다.':'해당 문항이 없습니다.')+'</p>')+
       '<nav class="wb-foot"><button type="button" class="wb-btn" data-wb="print">인쇄용 PDF</button>'+(results?'<button type="button" class="wb-btn" data-wb="reopen">제출 되돌리기</button>':'')+'</nav>';
@@ -285,6 +445,7 @@ export function mountWorkbookReview(el,ids,deps){
     const b=e.target.closest('[data-wb]');if(!b||busy)return;
     const act=b.dataset.wb;
     if(act==='filter'){filter=b.dataset.value;draw();}
+    if(act==='zoom'){zoom=zoom===Number(b.dataset.page)?0:Number(b.dataset.page);draw();}
     if(act==='extra')deps.openExtra?.(b.dataset.id);
     if(act==='print')printWorkbooks([data]);
     if(act==='mark')change({type:'workbook.mark',questionId:b.dataset.id,correct:Boolean(b.dataset.value)},'정정했습니다. 점수와 추가문항도 맞췄습니다.');
@@ -293,7 +454,7 @@ export function mountWorkbookReview(el,ids,deps){
       armed=false;filter='';change({type:'workbook.reopen'},'학생이 이어서 고쳐 다시 제출할 수 있습니다.');
     }
   }
-  el.addEventListener('toggle',e=>{if(e.target.matches?.('.wb-whybox'))whyOpen=e.target.open;},true);
+  el.addEventListener('toggle',e=>{if(e.target.matches?.('.wb-photos'))photosOpen=e.target.open;else if(e.target.matches?.('.wb-whybox'))whyOpen=e.target.open;},true);
   el.addEventListener('click',clicked);draw();load();
   return {destroy(){gone=true;el.removeEventListener('click',clicked);}};
 }
