@@ -9,7 +9,7 @@ export async function assets() {
     const bytes=await readFile(new URL('web/'+name,root));
     entries['/'+name]=[type,bytes.toString(type==='image/webp'?'base64':'utf8')];
   }
-  for(const name of ['domain','demo','workbook','demo-workbook'])entries['/'+name+'.mjs']=['application/javascript',await readFile(new URL('lib/'+name+'.mjs',root),'utf8')];
+  for(const name of ['domain','demo','workbook','sheet','demo-workbook'])entries['/'+name+'.mjs']=['application/javascript',await readFile(new URL('lib/'+name+'.mjs',root),'utf8')];
   const apkName='Classnote-Native-2.0.0.apk';
   const apk=await readFile(new URL('web/'+apkName,root));
   entries['/'+apkName]=['application/vnd.android.package-archive',apk.toString('base64'),apkName];

@@ -153,3 +153,64 @@
   .wb-print .wb-vocab dl{font-size:9pt;columns:2}
   .wb-print .wb-main,.wb-print .wb-notes{font-size:9.5pt}
 }
+
+/* 답안지 사진 제출 */
+.wb-scancard{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;max-width:760px}
+.wb-scancard>div{flex:1 1 220px}
+.wb-scancard h2{font-size:16px;font-weight:500;letter-spacing:-.02em}
+.wb-scancard p{color:var(--wb-soft);font-size:13px;margin-top:2px}
+.wb-scan,.wb-head+.wb-error,.wb-result:has(.wb-confirm){max-width:760px}
+.wb-pages{display:flex;gap:6px;margin-bottom:14px}
+.wb-pages span{border:1px dashed var(--wb-outline);border-radius:999px;padding:6px 14px;font-size:13px;color:var(--wb-soft)}
+.wb-pages .is-done{border:1px solid var(--wb-ink);background:var(--wb-ink);color:#fff}
+.wb-tips{margin:0 0 16px;padding-left:18px;color:var(--wb-soft);font-size:13px}
+.wb-shoot{display:flex;flex-wrap:wrap;gap:8px}
+.wb-shoot .wb-btn{flex:1 1 150px}
+.wb-file{position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.wb-shots{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
+.wb-shots li{display:flex;align-items:center;gap:12px;background:var(--wb-tile);border-radius:16px;padding:10px 12px}
+.wb-shots img{width:48px;height:64px;object-fit:cover;border-radius:8px;background:#fff}
+.wb-shots img[src=""]{visibility:hidden}
+.wb-shots li>div{flex:1;min-width:0}
+.wb-shots b{display:block;font-weight:500}
+.wb-shots span{font-size:13px;color:var(--wb-soft)}
+.wb-scan .wb-foot{margin-top:18px}
+.wb-h small{font-size:12px;font-weight:400;color:var(--wb-soft)}
+.wb-rq summary b{font-weight:600}
+.wb-rq details .wb-prompt{font-size:13px;color:var(--wb-soft);margin-bottom:6px}
+.wb-rq .wb-fields{margin-top:4px;gap:10px}
+.wb-choice.is-mini{padding:8px 16px;min-width:46px;min-height:44px;justify-content:center;border-radius:999px}
+.wb-link{border:0;background:none;padding:4px;text-decoration:underline;text-underline-offset:3px}
+.wb-photos>div{display:flex;flex-wrap:wrap;gap:8px}
+.wb-photos button{border:0;padding:0;background:none;width:120px;cursor:zoom-in}
+.wb-photos button[aria-pressed=true]{width:100%;cursor:zoom-out}
+.wb-photos img{display:block;width:100%;border-radius:12px;border:1px solid var(--wb-line)}
+
+/* 인쇄용 답안지: 치수는 lib/sheet.mjs의 mm 값과 맞춘다. */
+@page sheet{size:A4;margin:0}
+@media print{
+  .as-page{page:sheet;break-after:page;position:relative;width:210mm;height:296mm;padding:11mm 12mm 0;overflow:hidden;font-size:8.5pt;line-height:1.3}
+  .as-page:last-child{break-after:auto}
+  .as-corner{position:absolute;width:5mm;height:5mm;background:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .as-corner:nth-of-type(1){top:5mm;left:5mm}.as-corner:nth-of-type(2){top:5mm;right:5mm}
+  .as-corner:nth-of-type(3){bottom:5mm;left:5mm}.as-corner:nth-of-type(4){bottom:5mm;right:5mm}
+  .as-page header{display:flex;gap:6mm;align-items:flex-start;height:12mm;padding:0 3mm}
+  .as-page:has(header p) header{height:24mm}
+  .as-page header>div:first-child{flex:1}
+  .as-page h1{font-size:14pt;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+  .as-page h1 span{font-weight:300}
+  .as-page header p{margin-top:1.5mm;font-size:8pt;color:#333}
+  .as-name{font-size:9pt;white-space:nowrap}
+  .as-name u{display:inline-block;min-width:32mm;height:7mm;border-bottom:.4pt solid #000;text-decoration:none;text-align:center;font-size:11pt}
+  .as-page header strong{font-size:13pt;font-weight:600;white-space:nowrap}
+  .as-cols{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+  .as-cols h2{height:6mm;margin:0;padding-top:1.4mm;font-size:9pt;font-weight:700;line-height:1;border-top:.8pt solid #000}
+  .as-q{display:grid;grid-template-columns:8mm 1fr;padding-bottom:1.6mm;break-inside:avoid}
+  .as-q>b{font-size:8.5pt;font-weight:600;padding-top:1.6mm}
+  .as-cell{display:flex;flex-direction:column;overflow:hidden}
+  .as-cell small{height:3.6mm;font-size:6.8pt;line-height:3.6mm;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .as-cell i{flex:1;border-bottom:.4pt solid #888}
+  .as-cell p{display:flex;gap:5mm;padding-left:1mm;align-items:center;height:7mm}
+  .as-cell p span{font-size:12pt;line-height:1}
+  .as-cell p span[lang]{font-size:9.5pt}
+}
