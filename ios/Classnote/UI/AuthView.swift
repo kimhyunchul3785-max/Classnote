@@ -45,10 +45,26 @@ struct AuthView: View {
 
     @ViewBuilder private var content: some View {
         switch app.authPhase {
-        case .enroll:
-            ScreenHeader(title: "처음 사용하는 기기예요", subtitle: "이 번호로 가입한 후 수업 기록을 연결할 수 있어요.")
-            numberCard
-            primary("가입·기기 확인 신청") { app.enroll() }
+        case .join:
+            let name = app.authEnrollment["name"].string
+            if app.authEnrollment["status"].string == "invited" {
+                ScreenHeader(title: (name.isEmpty ? "" : name + " 학생, ") + "반가워요",
+                             subtitle: "아래 버튼을 누르면 가입이 끝나요. 번호나 비밀번호를 입력하지 않아도 돼요.")
+                primary("바로 시작하기") { app.acceptInvite() }
+            } else {
+                ScreenHeader(title: "초대를 확인하고 있어요", subtitle: "잠시만 기다려 주세요.")
+            }
+        case .code:
+            ScreenHeader(title: "가입 코드를 입력하세요", subtitle: "선생님께 받은 숫자 6자리예요. 이 기기에서 한 번만 입력하면 돼요.")
+            numberCard.padding(.bottom, 18)
+            field(label: "가입 코드", hint: "숫자 6자리", keyboard: .numberPad, content: .oneTimeCode) { app.useCode(input) }
+                // 여섯 자리를 다 넣으면 버튼을 누르지 않아도 바로 확인한다.
+                .onChange(of: input) { typed in
+                    if typed.count > 6 { input = String(typed.prefix(6)) }
+                    else if typed.count == 6 && !app.authBusy { app.useCode(typed) }
+                }
+            primary("시작하기") { app.useCode(input) }
+            secondary("코드가 없어요") { app.enroll() }
             switchNumber
         case .sms:
             ScreenHeader(title: "휴대폰 인증", subtitle: "문자로 받은 인증번호를 입력해 주세요.")
@@ -71,12 +87,14 @@ struct AuthView: View {
             if !until.isEmpty { Text("신청 기한 · " + until).style(14).foregroundStyle(Palette.muted).padding(.top, 10) }
             primary("내 홈 열기") { app.leaveRestricted() }
             secondary("연결 상태 새로고침") { app.refreshStatus() }
+            secondary("가입 코드 입력") { app.showCode() }
             switchNumber
         case .unlinked:
             ScreenHeader(title: "내 계정으로 접속했어요", subtitle: "내 홈을 바로 열 수 있어요. 배정된 수업이 있으면 기록 연결을 신청하세요.")
             numberCard
             primary("내 홈 열기") { app.leaveRestricted() }
             secondary("수업 기록 연결 신청") { app.enroll() }
+            secondary("가입 코드 입력") { app.showCode() }
             switchNumber
         case .login:
             ScreenHeader(title: "학생 로그인", subtitle: "내 휴대폰 번호로 수업 일정과 과제를 확인하세요.")
@@ -84,7 +102,7 @@ struct AuthView: View {
                 app.loginWithPhone(input)
             }
             .onAppear { if input.isEmpty && !app.phone.isEmpty { input = app.displayPhone } }
-            Text("처음 사용하는 기기는 한 번 확인해요.").style(14).foregroundStyle(Palette.muted).padding(.top, 8)
+            Text("처음이면 선생님께 받은 가입 코드를 한 번 입력해요.").style(14).foregroundStyle(Palette.muted).padding(.top, 8)
             primary("내 번호로 시작") { app.loginWithPhone(input) }
         }
     }

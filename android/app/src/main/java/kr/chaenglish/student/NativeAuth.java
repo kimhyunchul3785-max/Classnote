@@ -40,7 +40,7 @@ final class NativeAuth {
     private TextView message, primary;
     private EditText input;
     private JSONObject enrollment = new JSONObject();
-    private String phase = "login", phone = "";
+    private String phase = "login", phone = "", invite = "";
     private boolean busy, disposed, statusInFlight;
     private int generation;
 
@@ -82,6 +82,26 @@ final class NativeAuth {
         waiting(false);
         preferences.edit().remove("pause_restore").apply();
         accept(result, false);
+    }
+
+    /** 초대 링크로 열린 경우: 누구의 초대인지 보여 주고, 학생이 누르면 바로 연결한다. */
+    void join(String token) {
+        if (disposed) return;
+        int request = ++generation;
+        busy = false;
+        statusInFlight = false;
+        invite = token;
+        enrollment = new JSONObject();
+        phase = "join";
+        render();
+        JSONObject data = body("token", token);
+        try { data.put("check", true); } catch (JSONException e) { throw new IllegalArgumentException(e); }
+        api.post("auth/join", data, (response, error) -> {
+            if (disposed || request != generation) return;
+            if (error != null) { reset(); showMessage(error.getMessage()); return; }
+            enrollment = response;
+            render();
+        });
     }
 
     void reset() {
@@ -150,11 +170,27 @@ final class NativeAuth {
         ui.gap(page, 22);
         ui.gap(page, 34);
         switch (phase) {
-            case "enroll":
-                ui.header(page, "처음 사용하는 기기예요", "이 번호로 가입한 후 수업 기록을 연결할 수 있어요.");
-                numberCard();
+            case "join":
+                String name = enrollment.optString("name");
+                if (!enrollment.has("name")) { ui.header(page, "초대를 확인하고 있어요", "잠시만 기다려 주세요."); break; }
+                ui.header(page, (name.isEmpty() ? "" : name + " 학생, ") + "반가워요", "아래 버튼을 누르면 가입이 끝나요. 번호나 비밀번호를 입력하지 않아도 돼요.");
                 addMessage();
-                primary("가입·기기 확인 신청", this::enroll);
+                primary("바로 시작하기", () -> submit("auth/join", body("token", invite), false));
+                break;
+            case "code":
+                ui.header(page, "가입 코드를 입력하세요", "선생님께 받은 숫자 6자리예요. 이 기기에서 한 번만 입력하면 돼요.");
+                numberCard();
+                ui.gap(page, 18);
+                addInput("가입 코드", "숫자 6자리", InputType.TYPE_CLASS_NUMBER, 6, this::useCode);
+                input.addTextChangedListener(new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                    public void onTextChanged(CharSequence s, int start, int before, int count) { }
+                    // 여섯 자리를 다 넣으면 버튼을 누르지 않아도 바로 확인한다.
+                    public void afterTextChanged(android.text.Editable s) { if (s.length() == 6 && !busy && !disposed) useCode(); }
+                });
+                addMessage();
+                primary("시작하기", this::useCode);
+                secondary("코드가 없어요", this::enroll);
                 switchNumber();
                 break;
             case "sms":
@@ -185,6 +221,7 @@ final class NativeAuth {
                 addMessage();
                 primary("내 홈 열기", () -> leaveRestricted());
                 secondary("연결 상태 새로고침", () -> readStatus(true, false));
+                secondary("가입 코드 입력", this::showCode);
                 switchNumber();
                 break;
             case "unlinked":
@@ -193,6 +230,7 @@ final class NativeAuth {
                 addMessage();
                 primary("내 홈 열기", () -> leaveRestricted());
                 secondary("수업 기록 연결 신청", this::enroll);
+                secondary("가입 코드 입력", this::showCode);
                 switchNumber();
                 break;
             default:
@@ -200,7 +238,7 @@ final class NativeAuth {
                 addInput("학생 휴대폰 번호", "010-0000-0000", InputType.TYPE_CLASS_PHONE, 22, this::login);
                 if (!phone.isEmpty()) input.setText(displayPhone());
                 ui.gap(page, 8);
-                page.addView(ui.text("처음 사용하는 기기는 한 번 확인해요.", 14, Ui.MUTED, false));
+                page.addView(ui.text("처음이면 선생님께 받은 가입 코드를 한 번 입력해요.", 14, Ui.MUTED, false));
                 addMessage();
                 primary("내 번호로 시작", this::login);
         }
@@ -305,6 +343,21 @@ final class NativeAuth {
         submit("auth/student", body("phone", phone), true);
     }
 
+    private void showCode() {
+        generation++;
+        statusInFlight = false;
+        phase = phone.isEmpty() ? "login" : "code";
+        render();
+    }
+
+    private void useCode() {
+        String code = input.getText().toString().trim();
+        if (!code.matches("[0-9]{6}")) { showMessage("가입 코드 6자리를 입력해 주세요."); return; }
+        JSONObject data = body("phone", phone);
+        try { data.put("code", code); } catch (JSONException e) { throw new IllegalArgumentException(e); }
+        submit("auth/join", data, false);
+    }
+
     private void enroll() {
         if (phone.isEmpty()) {
             reset(); showMessage("휴대폰 번호를 입력해 주세요."); return;
@@ -332,7 +385,7 @@ final class NativeAuth {
             waiting(false);
             if (error != null) {
                 if (freshDeviceCheck && error.status == 401 && "ENROLL_REQUIRED".equals(error.reason)) {
-                    phase = "enroll";
+                    phase = "code";
                     render();
                 } else {
                     showMessage(error.getMessage());

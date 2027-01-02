@@ -136,8 +136,32 @@ export function mountTeacher(root,ctx) {
       busy=false;close();render(true);notify(approve?'학생 기기를 확인했습니다.':'가입 요청을 거절했습니다.');
     }catch(e){busy=false;for(const b of buttons)b.disabled=false;modalErr(e.message||'가입 요청을 처리하지 못했습니다.');}
   }
+  const inviteUntil=iso=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric'}).format(new Date(iso));
+  const inviteText=(st,v)=>'[차현종 영어] '+st.name+' 학생, 아래 링크를 누르면 바로 시작해요.\n'+location.origin+'/?view=student#join='+v.token+'\n앱에서는 내 휴대폰 번호와 가입 코드('+v.code+')를 입력하세요. '+inviteUntil(v.expires)+'까지 쓸 수 있어요.';
+  let invited=new Map();
+  async function copyText(text){
+    try{await navigator.clipboard.writeText(text);return;}catch{}
+    const area=document.createElement('textarea');area.value=text;area.style.cssText='position:fixed;opacity:0';(dialog||root).append(area);area.select();
+    const done=document.execCommand('copy');area.remove();if(!done)throw new Error('복사하지 못했습니다. 가입 코드를 알려 주세요.');
+  }
+  async function loadInvites(body){
+    try{const list=await ctx.invites(body);if(disposed)return false;invited=new Map(list.map(v=>[v.studentId,v]));return true;}
+    catch(e){if(dialog?.open)modalErr(e.message);else notify(e.message||'초대를 불러오지 못했습니다.');return false;}
+  }
+  /** 학생 한 명의 초대. 링크를 보내거나 코드를 불러 주면 학생이 승인 없이 바로 연결된다. */
+  async function inviteStudent(id,renew=false){
+    if(!await loadInvites({studentId:id,...(renew?{renew}:{})}))return;
+    const st=find('students',id),v=invited.get(id);if(!st||!v?.code)return;
+    openModal('가입 초대','<div class="ct-modal-title"><h3>'+esc(st.name)+'</h3><p>'+esc(phoneLabel(st.phone)+(v.devices?' · 연결된 기기 '+v.devices+'대':' · 아직 연결 전'))+'</p></div><p class="ct-help ct-space">초대 문구를 카카오톡이나 문자로 학생 본인에게 보내세요. 링크를 누르면 바로 가입됩니다. 앱에서는 번호와 아래 코드를 입력합니다.</p><output class="ct-code">'+esc(v.code)+'</output><p class="ct-help">'+esc(inviteUntil(v.expires))+'까지, 기기 3대까지 쓸 수 있습니다.</p>',
+      btn('새 코드 만들기','invite-renew',{id},'ct-btn')+btn('초대 문구 복사','invite-copy',{id},'ct-btn ct-primary','copy'));
+  }
+  async function inviteAll(){
+    if(!await loadInvites({}))return;
+    const waiting=state().students.filter(st=>invited.get(st.id)?.code&&!invited.get(st.id).devices).sort(localSort);
+    openModal('가입 초대','<p class="ct-help">아직 연결하지 않은 학생 '+waiting.length+'명입니다. 초대 문구를 보내거나, 수업에서 본인에게 코드를 알려 주세요.</p>'+(waiting.length?waiting.map((st,i)=>'<div class="ct-person-record">'+avatar(st.name,i)+'<div><b>'+esc(st.name)+'</b><small>'+esc(st.className+' · 코드 ')+'<b class="ct-invite-code">'+esc(invited.get(st.id).code)+'</b></small></div>'+btn('초대 문구 복사','invite-copy',{id:st.id},'ct-btn ct-small','copy')+'</div>').join(''):makeEmpty('모든 학생이 연결되어 있습니다.')),btn('닫기','close'));
+  }
   function roster(){
-    return headline('학생 명단','학생을 선택하면 수업, 학습 기록, 클리닉 예약을 확인할 수 있습니다.',btn('학생 등록','student-new',{},'ct-btn ct-primary','plus'))+enrollmentBlock()+'<section class="ct-panel">'+panelHead('전체 학생 '+state().students.length+'명',searchBox('ct-roster-search','이름 또는 휴대폰 번호 검색',query))+'<div id="ct-roster-result">'+listStudents(false,query)+'</div></section>';
+    return headline('학생 명단','학생을 선택하면 수업, 학습 기록, 클리닉 예약을 확인할 수 있습니다.',btn('가입 초대','invite-all',{},'ct-btn','phone')+btn('학생 등록','student-new',{},'ct-btn ct-primary','plus'))+enrollmentBlock()+'<section class="ct-panel">'+panelHead('전체 학생 '+state().students.length+'명',searchBox('ct-roster-search','이름 또는 휴대폰 번호 검색',query))+'<div id="ct-roster-result">'+listStudents(false,query)+'</div></section>';
   }
   function timeline(st){
     const next=nextLesson(state(),st.id,new Date()),start=studentFrom,end=addDays(start,27),oc=occurrences(state(),start,end,st.id).sort(byTime);
@@ -164,7 +188,7 @@ export function mountTeacher(root,ctx) {
     return '<section class="ct-panel">'+panelHead('클리닉 예약',btn('예약 등록','book-new',{student:st.id},'ct-btn ct-small','plus'))+(bs.length?bs.map(({b,sl})=>'<div class="ct-detail-item"><div><strong>'+esc(slotLabel(sl))+'</strong><small>'+esc(b.comment||'')+'</small></div>'+pill(bookingStatus(b.status),b.status==='pending'?'amber':b.status==='confirmed'?'green':'neutral')+btn('예약 보기','booking',{id:b.id},'ct-btn ct-small')+'</div>').join(''):makeEmpty('클리닉 예약이 없습니다.'))+'</section>';
   }
   function detail(st){
-    return '<div class="ct-backline">'+btn('학생 명단','go',{page:'students'},'ct-back','back')+'</div>'+headline(st.name,st.school+' · '+st.grade+' · '+st.className,btn('질문 대화','student-chat',{id:st.id},'ct-btn','ask')+btn('정보 수정','student-edit',{id:st.id},'ct-btn','pencil')+btn('워크북 배정','workbook-new',{student:st.id},'ct-btn','book')+btn('개인 과제 등록','assignment-new',{student:st.id},'ct-btn ct-primary','plus'))+
+    return '<div class="ct-backline">'+btn('학생 명단','go',{page:'students'},'ct-back','back')+'</div>'+headline(st.name,st.school+' · '+st.grade+' · '+st.className,btn('가입 초대','invite',{id:st.id},'ct-btn','phone')+btn('질문 대화','student-chat',{id:st.id},'ct-btn','ask')+btn('정보 수정','student-edit',{id:st.id},'ct-btn','pencil')+btn('워크북 배정','workbook-new',{student:st.id},'ct-btn','book')+btn('개인 과제 등록','assignment-new',{student:st.id},'ct-btn ct-primary','plus'))+
     '<div class="ct-student-contact">'+metadata('phone',phoneLabel(st.phone))+(st.parentPhone?metadata('person','학부모 '+phoneLabel(st.parentPhone)):'')+'</div>'+
     '<div class="ct-tabs ct-profile-tabs">'+[['overview','전체'],['schedule','수업 일정'],['report','학습 리포트'],['clinics','클리닉']].map(([id,label])=>btn(label,'student-tab',{tab:id},'ct-tab '+(studentTab===id?'active':''))).join('')+'</div><div class="ct-detail-grid">'+
     (studentTab==='overview'?'<div class="ct-col">'+grades(st,true)+studentBookings(st)+'</div><div class="ct-col">'+timeline(st)+'</div>':studentTab==='schedule'?timeline(st):studentTab==='report'?grades(st):studentBookings(st))+'</div>';
@@ -281,7 +305,10 @@ export function mountTeacher(root,ctx) {
     if(a==='report-filter'){reportFilter=d.filter;render(true);return;}
     if(a==='student-period'){studentFrom=addDays(studentFrom,Number(d.delta));render(true);return;}
     if(a==='week'||a==='thisweek'){week=a==='week'?addDays(week,Number(d.delta)):weekStart(today());render(true);return;}
-    if(a==='student-new'){const before=new Set(state().students.map(x=>x.id));showForm(studentForm(state()),()=>{const n=find('students',ctx.lastResult?.id)||state().students.find(x=>!before.has(x.id));if(n)goto('students',n.id);});return;}
+    if(a==='student-new'){const before=new Set(state().students.map(x=>x.id));showForm(studentForm(state()),()=>{const n=find('students',ctx.lastResult?.id)||state().students.find(x=>!before.has(x.id));if(n){goto('students',n.id);if(!ctx.demo)inviteStudent(n.id);}});return;}
+    if(a==='invite'||a==='invite-renew'){inviteStudent(id,a==='invite-renew');return;}
+    if(a==='invite-all'){inviteAll();return;}
+    if(a==='invite-copy'){const st=find('students',id),v=invited.get(id);if(st&&v)copyText(inviteText(st,v)).then(()=>{b.textContent='복사했어요';},e=>modalErr(e.message));return;}
     if(a==='student-chat'){goto('messages');chatView.openStudent(id);return;}
     if(a==='student-edit'){showForm(studentForm(state(),find('students',id)));return;}
     if(a==='enrollment'){enrollmentDialog(id);return;}

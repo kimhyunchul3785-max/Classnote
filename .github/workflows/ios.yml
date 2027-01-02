@@ -48,6 +48,10 @@ jobs:
           xcodebuild -project Classnote.xcodeproj -scheme Classnote -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+          # 초대 링크(classnote://)와 생성된 앱 이름이 함께 들어 있는지
+          PLIST=build/Build/Products/Debug-iphonesimulator/Classnote.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$PLIST")" = classnote
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")" = 2.7.0
 
       - name: Screenshots on iPhone and iPad (demo data)
         run: |

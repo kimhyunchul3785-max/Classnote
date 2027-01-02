@@ -82,7 +82,7 @@ final class NativeApi {
 
     private JSONObject request(String path, String body) throws IOException, JSONException, ApiError {
         if (path == null || !(path.matches("state(?:\\?since=[0-9]+)?")
-                || path.equals("action") || path.equals("chat/unread") || path.matches("auth/(?:student|enroll|enroll-status|enroll-verify|logout|forget)"))) {
+                || path.equals("action") || path.equals("chat/unread") || path.matches("auth/(?:student|join|enroll|enroll-status|enroll-verify|logout|forget)"))) {
             throw new ApiError(0, "ROUTE", "지원하지 않는 수업 요청입니다.");
         }
         URL url = new URL("https", HOST, "/api/" + path);

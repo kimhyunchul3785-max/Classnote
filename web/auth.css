@@ -90,3 +90,4 @@
   .ca-primary, .ca-roles button, .ca-field { border: 1px solid ButtonText; }
   .ca-roles button[aria-current="page"] { border-width: 2px; }
 }
+.ca-number + form .ca-label { margin-top: 18px; }

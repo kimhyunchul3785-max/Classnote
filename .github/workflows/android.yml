@@ -2,7 +2,7 @@ name: Android app
 
 on:
   push:
-    paths: ['android/**', 'web/workbook*', '.github/workflows/android.yml']
+    paths: ['android/**', 'web/workbook*', 'server/invite.mjs', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:
@@ -63,6 +63,7 @@ jobs:
       - name: Start the local Classnote server
         run: |
           npm install --no-audit --no-fund
+          export TEACHER_KEY_HASH=$(printf %s classnote-local-test | sha256sum | cut -d' ' -f1)
           nohup npm run dev > server.log 2>&1 &
 
       # This copy only: point the app at the local server so nothing touches the live site.

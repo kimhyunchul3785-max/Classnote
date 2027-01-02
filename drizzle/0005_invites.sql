@@ -1,0 +1,10 @@
+CREATE TABLE class_invites (
+  student_id TEXT PRIMARY KEY NOT NULL,
+  epoch TEXT NOT NULL,
+  code TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  uses INTEGER NOT NULL DEFAULT 0,
+  tries INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL
+);

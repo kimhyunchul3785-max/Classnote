@@ -53,7 +53,7 @@ struct WorkbookLink: Identifiable { let id: String }
 @MainActor
 final class AppModel: ObservableObject {
     enum Screen: Equatable { case auth, starting, failed(String), home, teacher }
-    enum AuthPhase: String { case login, enroll, sms, pending, unlinked }
+    enum AuthPhase: String { case login, join, code, sms, pending, unlinked }
 
     nonisolated static let sharedAPI = API()
     let api = AppModel.sharedAPI
@@ -87,6 +87,7 @@ final class AppModel: ObservableObject {
     @Published var taskFilter = "all"
     @Published var showOpenSlots = false
 
+    private var invite = ""
     private var version: Int = -1
     private var reading = false
     private var statusInFlight = false
@@ -432,6 +433,49 @@ final class AppModel: ObservableObject {
         return phone.replacingOccurrences(of: "^(01[0-9])([0-9]{3,4})([0-9]{4})$", with: "$1-$2-$3", options: .regularExpression)
     }
 
+    /// 선생님이 보낸 가입 초대 링크(classnote://join/토큰). 이미 로그인한 학생이나 선생님 화면은 그대로 둔다.
+    func openInvite(_ url: URL) {
+        let token = url.lastPathComponent
+        guard url.scheme == "classnote", url.host == "join",
+              token.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { return }
+        if screen == .teacher { show("선생님 화면을 로그아웃한 뒤 초대 링크를 열어 주세요."); return }
+        if !demo && !pending && api.hasSession { show("이미 로그인되어 있어요."); return }
+        tab = .today
+        login(restore: false)
+        generation += 1
+        let request = generation
+        invite = token
+        authPhase = .join
+        Task {
+            do {
+                let response = try await api.post("auth/join", ["token": .string(token), "check": .bool(true)])
+                guard request == generation else { return }
+                authEnrollment = response
+            } catch {
+                guard request == generation else { return }
+                resetAuth()
+                authMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func acceptInvite() { submit("auth/join", ["token": .string(invite)], freshDeviceCheck: false) }
+
+    func showCode() {
+        generation += 1
+        statusInFlight = false
+        authMessage = ""
+        authPhase = phone.isEmpty ? .login : .code
+    }
+
+    func useCode(_ typed: String) {
+        let code = typed.trimmingCharacters(in: .whitespaces)
+        guard code.range(of: "^[0-9]{6}$", options: .regularExpression) != nil else {
+            authMessage = "가입 코드 6자리를 입력해 주세요."; return
+        }
+        submit("auth/join", ["phone": .string(phone), "code": .string(code)], freshDeviceCheck: false)
+    }
+
     private func restoreEnrollment() async {
         if authBusy || statusInFlight || defaults.bool(forKey: "pause_restore") { return }
         await readStatus(manual: false, initial: true)
@@ -496,7 +540,7 @@ final class AppModel: ObservableObject {
             } catch let error as API.Failure {
                 guard request == generation else { return }
                 authBusy = false
-                if freshDeviceCheck && error.status == 401 && error.reason == "ENROLL_REQUIRED" { authPhase = .enroll }
+                if freshDeviceCheck && error.status == 401 && error.reason == "ENROLL_REQUIRED" { authPhase = .code }
                 else { authMessage = error.message }
             } catch {
                 guard request == generation else { return }
