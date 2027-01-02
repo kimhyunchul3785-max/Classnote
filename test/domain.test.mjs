@@ -32,6 +32,24 @@ test('repeat moves one occurrence in and out of a week, then cancels individuall
   assert.equal(nextLesson(c.state,c.h.id,'2028-01-01T12:00').date,'2028-01-04');
   assert.throws(()=>c.teach('lesson.change',{lessonId:l.id,originalDate:'2026-12-17',cancelled:true}),/없습니다/);
 });
+test('a class can meet on several weekdays, saved all together or not at all',() => {
+  const c=classroom();
+  // 2026-12-09 is a Wednesday: Tuesday starts the following week, Friday the same week.
+  const first=c.lesson({date:'2026-12-09',weekdays:[1,4,4]});
+  assert.equal(first.date,'2026-12-11');
+  assert.deepEqual(occurrences(c.state,'2026-12-01','2026-12-22',c.h.id).map(e=>e.date),['2026-12-11','2026-12-15','2026-12-18','2026-12-22']);
+  assert.ok(c.state.lessons.every(l=>l.weekly&&!('weekdays' in l)));
+  const friday=c.state.lessons.find(l=>l.date==='2026-12-11');
+  c.teach('lesson.change',{lessonId:friday.id,originalDate:'2026-12-18',cancelled:true});
+  assert.deepEqual(occurrences(c.state,'2026-12-15','2026-12-18').map(e=>e.cancelled),[false,true]);
+  assert.throws(()=>c.lesson({date:'2026-12-09',weekdays:[0,4]}),/금요일 수업이 .*겹칩니다/);
+  assert.throws(()=>c.lesson({date:'2026-12-09',start:'09:00',end:'10:00',weekdays:[2,1],until:'2026-12-12'}),/화요일 수업이 없습니다/);
+  for (const weekdays of [[],[7],['1'],'1']) assert.throws(()=>c.lesson({weekdays}),/요일을 확인/);
+  assert.throws(()=>c.lesson({weekdays:[1],weekly:false}),/매주 반복/);
+  assert.equal(c.state.lessons.length,2);
+  c.lesson({date:'2026-12-07',start:'09:00',end:'10:00',weekdays:[0]});
+  assert.equal(c.state.lessons.length,3);
+});
 test('all time overlaps include distant future, override replacement, closed weekly ranges and same-series moves',() => {
   const c = classroom();
   const l = c.lesson({});
