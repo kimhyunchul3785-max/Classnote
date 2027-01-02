@@ -46,7 +46,8 @@ async function getSession(req,db,required=true) {
   return row ? {token,actor:row.role==='teacher'?{role:'teacher'}:{role:'student',studentId:row.student_id}} : null;
 }
 async function startSession(db,role,identity,device,extra=[]) {
-  const raw=random(32),ttl=role==='teacher'?86400*7:86400;
+  // 학생 세션은 기기 확인이 살아 있는 동안만 유효하므로(getSession) 매일 번호를 다시 넣지 않게 30일로 둔다.
+  const raw=random(32),ttl=role==='teacher'?86400*7:86400*30;
   const session=db.prepare('INSERT INTO class_sessions(token,role,student_id,epoch,device,expires) VALUES(?,?,?,?,?,?)').bind(await digest(raw),role,identity?.student_id??null,identity?.epoch??null,device??null,Date.now()+ttl*1000);
   await db.batch([...extra,session]);
   return cookie(SESSION,raw,ttl);

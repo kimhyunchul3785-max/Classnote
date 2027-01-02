@@ -27,13 +27,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       # Unsigned on purpose: the release key stays outside GitHub (see android/README.md).
       - name: Build
-        run: cd android && gradle --console=plain assembleRelease lintVitalRelease
+        run: cd android && gradle --console=plain assembleRelease bundleRelease lintVitalRelease
 
       - uses: actions/upload-artifact@v4
         with:
           name: Classnote-android
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/bundle/release/app-release.aab

@@ -41,6 +41,7 @@ final class ChatScreen {
     static final int PICK_PHOTOS = 41, SCAN_SHEET = 42;
 
     private final String workbook;
+    private boolean sample;
 
     ChatScreen(MainActivity app) { this(app, ""); }
     /** workbook: the assignment to open, or "" for the messenger. */
@@ -48,6 +49,7 @@ final class ChatScreen {
 
     @SuppressLint("SetJavaScriptEnabled")
     View build(boolean demo, String sessionCookie, Runnable close) {
+        sample = demo;
         LinearLayout frame = ui.column();
         frame.setBackgroundColor(Ui.BG);
         LinearLayout top = ui.row();
@@ -88,6 +90,7 @@ final class ChatScreen {
         settings.setAllowContentAccess(false);
         settings.setSupportMultipleWindows(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
+        if (book) WebPrinter.attach(app, web);
         ProgressBar spinner = new ProgressBar(app);
         TextView error = ui.text((book ? "워크북을" : "메신저를") + " 열지 못했어요.\n인터넷 연결을 확인한 뒤 다시 열어 주세요.", 14, Ui.MUTED, false);
         error.setGravity(Gravity.CENTER);
@@ -216,6 +219,7 @@ final class ChatScreen {
             web.destroy();
             web = null;
         }
+        if (sample) return;   // 체험은 쿠키를 쓰지 않는다. 저장된 선생님 로그인을 지우지 않는다.
         CookieManager cookies = CookieManager.getInstance();
         cookies.removeAllCookies(null);
         cookies.flush();

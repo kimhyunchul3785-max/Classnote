@@ -260,6 +260,11 @@ final class WorkScreens {
         filterBar(page, new String[]{"전체", "할 과제", "완료", "시험"},
                 new String[]{"all", "todo", "done", "exams"}, taskFilter,
                 key -> { taskFilter = key; a.tab("tasks"); });
+        if (a.demo && !"exams".equals(taskFilter) && !"done".equals(taskFilter)) {
+            // 체험 워크북은 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
+            listEntry(stack(page), "워크북 체험", "답을 내면 바로 채점되고 추가문항을 받아요", "", "체험", false, () -> a.openWorkbook("demo"));
+            a.ui.gap(page, 8);
+        }
         Map<String, JSONObject> records = studentRecords();
         List<JSONObject> tasks = new ArrayList<>();
         for (JSONObject task : NativeData.assignments(a.state, a.studentId)) {

@@ -25,6 +25,7 @@ case "data":
     out["monthly"] = NativeData.monthly(state, id, month, now)
     out["slots"] = .array(NativeData.availableSlots(state, id, now, nil))
     out["kst"] = .string(try! NativeData.kstDateTime(now))
+    out["reminders"] = .array(NativeReminders.plan(state, id, now))
     emit(out)
 case "demo":
     let input = read(args[3])

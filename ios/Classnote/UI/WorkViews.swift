@@ -108,6 +108,10 @@ struct TasksView: View {
             } else {
                 FilterBar(options: [("all", "전체"), ("todo", "할 과제"), ("done", "완료"), ("exams", "시험")],
                           selected: app.taskFilter) { app.taskFilter = $0 }
+                if app.demo && ["all", "todo"].contains(app.taskFilter) {
+                    ListEntry(title: "워크북 체험", secondary: "답을 내면 바로 채점되고 추가문항을 받아요", badge: "체험") { app.openDemoWorkbook() }
+                        .padding(.bottom, 8)
+                }
                 list
             }
         }

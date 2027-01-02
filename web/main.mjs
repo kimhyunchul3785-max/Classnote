@@ -83,7 +83,7 @@ async function getEnrollments(ctx){
 function mount(payload,demo,requests=[]){
   reset();
   const ctx={...payload,demo,enrollments:requests,api,embedChat:params.get('chat')==='1'&&payload.actor.role==='student',
-    embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?params.get('workbook')||'':'',workbooks:demo?DEMO_WORKBOOKS:WORKBOOKS,
+    embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?demo&&params.get('workbook')==='demo'?payload.state.assignments.find(a=>a.workbook)?.id||'':params.get('workbook')||'':'',workbooks:demo?DEMO_WORKBOOKS:WORKBOOKS,
     async openWorkbook(body){return demo?{photo:true,...structuredClone(openWorkbook(demoState(),ctx.actor,body,demoLibrary))}:api('workbook/open',body);},
     // 체험에서는 사진을 어디에도 보내지 않고 정해 둔 예시 답을 읽은 것처럼 보여 준다.
     async scanWorkbook(body){

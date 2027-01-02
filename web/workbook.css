@@ -124,7 +124,7 @@
 .wb-whybox summary{cursor:pointer;font-size:13px;font-weight:600;margin-bottom:8px}
 
 /* 인쇄용 PDF */
-.wb-printbtn{float:right}
+.wb-printbtn{float:right;margin-left:14px}
 .wb-print{display:none}
 @media print{
   @page{size:A4;margin:14mm}
@@ -152,6 +152,12 @@
   .wb-print .wb-vocab summary{list-style:none;font-weight:600;font-size:9pt}
   .wb-print .wb-vocab dl{font-size:9pt;columns:2}
   .wb-print .wb-main,.wb-print .wb-notes{font-size:9.5pt}
+}
+
+/* 앱 안 인쇄: 휴대폰마다 @page 여백을 다르게 다루므로 여백 0으로 두고 안쪽 여백을 쪽마다 준다. */
+@media print{
+  @page app{size:A4;margin:0}
+  .is-app .wp-sheet{page:app;padding:14mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 }
 
 /* 답안지 사진 제출 */

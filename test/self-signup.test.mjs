@@ -36,6 +36,7 @@ test('student signs up before roster entry; two phones that claim the same numbe
   const completed=await status(a);
   assert.equal(ok(completed).status,'ready');
   assert.ok(completed.setCookies.every(c=>/HttpOnly/i.test(c) && /Secure/i.test(c)));
+  assert.ok(completed.setCookies.some(c=>/Max-Age=2592000(;|$)/i.test(c)),'student stays signed in for 30 days');
   assert.equal(ok(await status(b)).status,'denied');
   denied(await signedIn(b));
   assert.deepEqual(ok(await signedIn(a)).state.students.map(s=>s.id),[roster.id]);

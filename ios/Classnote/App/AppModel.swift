@@ -100,6 +100,10 @@ final class AppModel: ObservableObject {
     var student: JSON? { NativeData.student(state) }
 
     init() {
+        Reminders.shared.open = { [weak self] name in
+            guard let self, self.screen != .teacher, !self.demo, let next = Tab(rawValue: name) else { return }
+            self.go(next)
+        }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") {
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count, let t = Tab(rawValue: args[i + 1]) { tab = t }
@@ -155,6 +159,7 @@ final class AppModel: ObservableObject {
 
     func login(restore: Bool) {
         clearIdentity()
+        Reminders.shared.clear()
         screen = .auth
         resetAuth()
         if restore { Task { await self.restoreEnrollment() } }
@@ -173,6 +178,7 @@ final class AppModel: ObservableObject {
     /// 선생님 모드: the same teacher web as on the PC (TeacherView), remembered for the next launch.
     func openTeacher() {
         clearIdentity()
+        Reminders.shared.clear()
         resetAuth()
         defaults.set(true, forKey: AppModel.teacherKey)
         screen = .teacher
@@ -215,6 +221,7 @@ final class AppModel: ObservableObject {
     private func enterHome() {
         screen = .home
         minute = NativeData.now()
+        if !demo && !pending { Reminders.shared.ask() }
         Task { await checkUnread(force: true) }
     }
 
@@ -260,6 +267,7 @@ final class AppModel: ObservableObject {
         state = data
         version = result["version"].double.map { Int($0) } ?? -1
         studentId = id
+        Reminders.shared.update(NativeReminders.plan(data, id, NativeData.now()))
         return true
     }
 
@@ -350,10 +358,12 @@ final class AppModel: ObservableObject {
             workbook = WorkbookLink(id: id)
         } else { sheet = .task(id) }
     }
+    /// 체험 워크북은 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
+    func openDemoWorkbook() { if demo { sheet = nil; workbook = WorkbookLink(id: "demo") } }
     func closeWorkbook() {
         guard workbook != nil else { return }
         workbook = nil
-        Task { await sync(initial: false) }
+        if !demo { Task { await sync(initial: false) } }
     }
     func openBooking(_ id: String) { if !pending { sheet = .booking(id) } }
     func openChat() {

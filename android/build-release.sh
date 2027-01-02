@@ -6,7 +6,7 @@ if [[ $# != 1 && $# != 2 ]]; then
   echo 'Usage: ANDROID_HOME=... ANDROID_SIGNING_KEY=... ANDROID_SIGNING_CERT=... ./build-release.sh output.apk [unsigned.apk]' >&2
   exit 2
 fi
-: "${ANDROID_HOME:?Set ANDROID_HOME to a Platform 35 SDK with Build Tools 35.0.0}"
+: "${ANDROID_HOME:?Set ANDROID_HOME to a Platform 36 SDK with Build Tools 35.0.0}"
 : "${ANDROID_SIGNING_KEY:?Set ANDROID_SIGNING_KEY to a PKCS#8 PEM key}"
 : "${ANDROID_SIGNING_CERT:?Set ANDROID_SIGNING_CERT to the matching X.509 certificate}"
 project_dir="$(cd "$(dirname "$0")" && pwd)"

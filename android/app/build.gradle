@@ -4,13 +4,13 @@ plugins {
 
 android {
     namespace 'kr.chaenglish.student'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'kr.chaenglish.student'
         minSdk 24
-        targetSdk 35
-        versionCode 8
-        versionName '2.5.0'
+        targetSdk 36
+        versionCode 9
+        versionName '2.6.0'
     }
 }
 

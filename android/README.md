@@ -4,11 +4,11 @@ Android 7.0(API 24) 이상에서 실행되는 CLASSNOTE 앱입니다. Java와 An
 
 ## Android Studio
 
-이 디렉터리를 프로젝트로 열고 Android SDK 35와 Gradle 8.9로 동기화합니다. Android Studio에서 APK를 빌드하거나 Gradle 8.9의 `gradle assembleDebug` 명령을 실행합니다. 디버그 APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다.
+이 디렉터리를 프로젝트로 열고 Android SDK 36과 Gradle 8.13로 동기화합니다. Android Studio에서 APK를 빌드하거나 Gradle 8.13의 `gradle assembleDebug` 명령을 실행합니다. 디버그 APK는 `app/build/outputs/apk/debug/app-debug.apk`에 생성됩니다.
 
 ## 배포용 APK
 
-공식 Android SDK Platform 35, Build Tools 35.0.0, JDK 17 이상, Gradle 8.9, OpenSSL이 설치된 Linux에서 다음과 같이 서명된 버전을 빌드할 수 있습니다.
+공식 Android SDK Platform 36, Build Tools 35.0.0, JDK 17 이상, Gradle 8.13, OpenSSL이 설치된 Linux에서 다음과 같이 서명된 버전을 빌드할 수 있습니다.
 
 ```sh
 ANDROID_HOME=/path/to/sdk \
@@ -24,3 +24,13 @@ ANDROID_SIGNING_CERT=/path/to/certificate.der \
 ```
 
 기존 설치본을 업데이트할 때는 동일한 패키지명과 서명 키를 사용하고 `app/build.gradle`의 버전 코드를 높입니다. 키와 인증서는 저장소 외부에서 관리합니다.
+
+## Google Play용 묶음(AAB)
+
+GitHub의 `Android app` 작업이 `app-release.aab`도 만듭니다. 내려받아 업로드 키로 서명한 뒤 Play Console에 올립니다. 올릴 때마다 버전 코드를 높입니다.
+
+```sh
+jarsigner -keystore upload.jks -sigalg SHA256withRSA -digestalg SHA-256 app-release.aab upload
+```
+
+Play가 최종 서명을 하므로, 직접 나눠 준 APK를 쓰던 휴대폰은 그 앱을 지우고 Play에서 다시 설치해야 합니다.

@@ -50,6 +50,7 @@ final class TeacherScreen {
         settings.setSupportMultipleWindows(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setSupportZoom(false);
+        WebPrinter.attach(app, web);
 
         ProgressBar spinner = new ProgressBar(app);
         LinearLayout error = ui.column();

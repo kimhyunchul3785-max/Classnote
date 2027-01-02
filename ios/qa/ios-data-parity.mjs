@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {createDemoState,DEMO_STUDENT_ID} from '../../lib/demo.mjs';
 import {emptyState,projectState,occurrences,nextLesson,report,monthly,kstDateTime} from '../../lib/domain.mjs';
 
+import {reminderPlan} from '../../android/qa/reminder-plan.mjs';
+
 const bin=process.argv[2];
 if (!bin) throw Error('Pass the built ParityCheck executable.');
 const temp=mkdtempSync(join(tmpdir(),'cha-ios-parity-'));
@@ -22,7 +24,7 @@ function check(state,studentId,now,month,from,to) {
   const clock=kstDateTime(now);
   const slots=state.slots.filter(s=>s.remaining>0 && !booked.has(s.id) && s.date+'T'+s.start>clock)
     .sort((a,b)=>a.date.localeCompare(b.date)||a.start.localeCompare(b.start));
-  assert.deepEqual(swift,JSON.parse(JSON.stringify({events:occurrences(state,from,to,studentId),next:nextLesson(state,studentId,now),report:expected,monthly:monthly(state,studentId,month,now),slots,kst:clock})));
+  assert.deepEqual(swift,JSON.parse(JSON.stringify({events:occurrences(state,from,to,studentId),next:nextLesson(state,studentId,now),report:expected,monthly:monthly(state,studentId,month,now),slots,kst:clock,reminders:reminderPlan(state,studentId,now)})));
   cases++;
 }
 try {

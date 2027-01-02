@@ -56,12 +56,13 @@ function answerSheetHTML(data,named){
 }
 function printHTML(html,name){
   document.querySelector('.wb-print')?.remove();
-  const box=document.createElement('div');box.className='wb wb-print';box.innerHTML=html;
+  const box=document.createElement('div');box.className='wb wb-print'+(window.cnApp?.print?' is-app':'');box.innerHTML=html;
   document.body.append(box);
   const title=document.title;document.title=name;
   const done=()=>{document.title=title;box.remove();window.removeEventListener('afterprint',done);};
   window.addEventListener('afterprint',done);
-  window.print();
+  // 앱 안(WebView)에서는 window.print가 동작하지 않아 앱이 휴대폰 인쇄 창을 연다. 끝나면 앱이 afterprint를 보낸다.
+  if(window.cnApp?.print)window.cnApp.print(name);else window.print();
 }
 /** 답안지만 인쇄한다. 이름 칸을 비워 두면 한 장을 여러 명에게 복사해 나눠 줄 수 있다. */
 export function printAnswerSheet(data,named=false){printHTML(answerSheetHTML(data,named),data.title+' 답안지');}
@@ -263,7 +264,7 @@ export function mountWorkbook(el,assignmentId,deps){
       '<div class="wb-result">'+group('한 번 더 확인해 주세요','글씨가 흐리거나 여러 가지로 읽혔어요. 선생님도 사진과 함께 확인해요.',first)+group('답이 없는 문항','답안지가 비어 있었어요. 비워 두면 오답으로 채점돼요.',blank)+group('읽은 답','',rest)+
       '<section class="wb-card wb-confirm"><strong><span class="wb-count">'+count()+' / '+qs.length+'</span></strong><p>제출하면 바로 채점되고 답을 고칠 수 없어요.</p><nav class="wb-foot"><button type="button" class="wb-btn" data-wb="scan">사진 더 찍기</button><button type="button" class="wb-btn primary" data-wb="submit"'+(count()?'':' disabled')+'>제출하기</button></nav></section></div>';
   }
-  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button><button type="button" class="wb-back wb-printbtn" data-wb="print">인쇄용 PDF</button><button type="button" class="wb-back wb-printbtn" data-wb="sheet">답안지 PDF</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
+  const head=sub=>'<header class="wb-head">'+(deps.embedded?'':'<button type="button" class="wb-back" data-wb="close">과제로 돌아가기</button>')+(deps.embedded&&!window.cnApp?.print?'':'<button type="button" class="wb-back wb-printbtn" data-wb="print">인쇄용 PDF</button><button type="button" class="wb-back wb-printbtn" data-wb="sheet">답안지 PDF</button>')+'<h1>'+esc(data.title)+'</h1><p>'+sub+'</p></header>';
   function solveHTML(){
     const p=passage(),last=page===data.book.passages.length-1;
     return head((data.book.stage==='main'?'답을 입력해 제출하면 바로 채점돼요 · ':'')+'마감 '+esc(dueText(data.due))+' · 입력한 답 <span class="wb-count">'+count()+' / '+data.book.questions.length+'</span> <span class="wb-saved" role="status">'+esc(saved)+'</span>')+scanCard()+chips()+

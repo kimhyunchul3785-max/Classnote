@@ -91,7 +91,19 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
   - 칸 좌표(`cellBoxes`)는 `web/workbook.css`의 `.as-*` 인쇄 치수에서 계산한 값이다. **한쪽을 바꾸면 다른 쪽도 바꾸고** 인쇄 화면에서 `.as-cell` 위치와 비교한다. 문항이나 칸을 바꾸면 코드가 달라지므로 답안지를 다시 인쇄해야 한다.
   - **다시 찍기**: `inspect`가 흐림·그림자·어두움·너무 멀리 찍음을, `locateSheet`가 표시 없음·다른 답안지를 찾아 이유와 함께 다시 찍게 한다. 판정이 틀릴 수 있어 ‘그래도 보내기’를 둔다. 기준값은 가상 사진으로 정한 것이라 실제 사진이 모이면 조정한다.
   - 앱(2.5.0): ‘사진 찍기’가 문서 스캔 화면을 연다. iPhone은 `SheetScanner`(VisionKit)가 `window.cnScan`으로, Android는 `ChatScreen.openScanner`(ML Kit, Play 서비스)가 파일 선택 요청으로 웹에 사진을 넘긴다. Android에서 쓸 수 없으면 카메라 앱으로 대신한다. 웹 브라우저는 일반 카메라를 쓴다. ‘앨범에서 고르기’는 그대로다. iOS는 `NSCameraUsageDescription`이 필요하다.
+- **체험 모드**: 앱의 체험 과제 목록에 ‘워크북 체험’이 있고 `/?view=student&demo=1&workbook=demo`를 연다.
+- **앱 안 인쇄**: 웹이 `window.cnApp.print(이름)`을 찾으면 앱의 인쇄 창을 연다(`WebPrinter.java`, `WebPrinter.swift`). 이때 쪽 여백은 `.is-app`이 직접 그린다. 답안지 정렬 표시의 위치가 1mm 안에 있는지 `ios/qa/print-check.py`가 CI에서 잰다.
 - 액션: `workbook.assign`·`workbook.mark`·`workbook.reopen`(선생님), `workbook.draft`·`workbook.submit`(학생).
+
+### 앱 2.6.0: 알림, 로그인 유지, 스토어 배포 (2027-01-02 선생님 결정)
+
+- **수업·마감 알림**은 휴대폰이 직접 예약한다(서버 푸시 없음). 앞으로 7일의 수업·클리닉은 1시간 전, 아직 내지 않은 과제는 마감일 오후 6시(마감이 오후 8시 전이면 전날 오후 6시)에 알린다. 앱을 열어 둔 동안 받은 마지막 일정으로 예약하므로, 그 뒤 선생님이 바꾼 일정은 학생이 앱을 다시 열어야 반영된다. 새 질문 답장이나 예약 확정 알림은 없다.
+- 규칙은 `NativeReminders.java`와 `NativeReminders.swift`에 같은 내용으로 있고 기준은 `android/qa/reminder-plan.mjs`다. 바꾸면 세 곳을 함께 고치고 일치 검사를 돌린다. 예약은 `ReminderReceiver.java`, `App/Reminders.swift`가 맡는다.
+- 학생 로그인은 30일 유지된다(선생님은 7일). 선생님이 기기를 해제하거나 번호를 바꾸면 바로 끊긴다.
+- 선생님 웹의 표는 680px 이하에서 줄 단위로 쌓인다. 새 표를 만들 때도 휴대폰 너비에서 확인한다.
+- 개인정보 안내는 `web/privacy.html`(`/privacy`)이다. 모으는 정보나 보관 기간을 바꾸면 이 글과 스토어의 데이터 보안 답변도 고친다.
+- Android는 Google Play로 배포한다(compile/target SDK 36, `app-release.aab`를 업로드 키로 서명). iPhone·iPad는 TestFlight와 App Store다. 답안지 사진은 처음부터 모든 학생에게 연다. 추가문항 초안 정답도 정답·오답으로 표시한다.
+- 앱의 워크북·질문·선생님 화면은 웹을 연다. **항상 서버를 먼저 배포하고 앱을 나중에 낸다.**
 
 ## 3. 소스 구조와 변경 위치
 
@@ -145,8 +157,8 @@ TEACHER_KEY_HASH="$(node -p "require('node:crypto').createHash('sha256').update(
 
 ### 학생용 네이티브 Android
 
-- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 35, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.0.0`, `versionCode 3`이다.
-- JDK 17 이상, Android SDK Platform 35, Build Tools 35.0.0, Gradle 8.9를 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
+- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.6.0`, `versionCode 9`이다.
+- JDK 17 이상, Android SDK Platform 36, Build Tools 35.0.0, Gradle 8.13을 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
 - APK만 체험하려면 ZIP의 `web/Classnote-Native-2.0.0.apk`를 사용한다. 앱의 ‘학생 화면 체험하기’는 오프라인 가상 데이터로 동작한다. 실제 계정의 수업·점수·예약은 서버 연결이 필요하다.
 - **연결할 서버를 확인한다.** 기본 `NativeApi.HOST`는 현재 운영 HTTPS 도메인이다. 방금 실행한 PC 로컬 서버로 자동 연결되지 않는다. 개발 데이터로 앱·서버 연동을 시험할 때는 별도 테스트 HTTPS 호스트를 준비해 개발 빌드에서 사용한다.
 - 2.5.0부터 문서 스캔 라이브러리를 Google Maven에서 받는다. GitHub의 `Android app` 작업(`.github/workflows/android.yml`)이 서명 전 APK를 만든다.

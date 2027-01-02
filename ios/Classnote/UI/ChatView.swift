@@ -286,7 +286,7 @@ struct WorkbookView: View {
                 Spacer(minLength: 0)
             }
             .padding(.leading, 10).padding(.trailing, 16).padding(.vertical, 8)
-            StreamChatPage(query: [URLQueryItem(name: "workbook", value: assignmentId)], page: page)
+            StreamChatPage(query: [URLQueryItem(name: "workbook", value: assignmentId)] + (app.demo ? [URLQueryItem(name: "demo", value: "1")] : []), page: page)
         }
         .background(Palette.bg.ignoresSafeArea())
     }
@@ -316,6 +316,7 @@ struct StreamChatPage: UIViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         page?.web = web
         web.navigationDelegate = context.coordinator
+        if page != nil { WebPrinter.attach(to: web) }
         // 워크북의 '사진 찍기'가 iPhone 문서 스캔 화면을 열게 한다. 웹은 window.cnScan이 있으면 카메라 대신 이것을 쓴다.
         if page != nil, VNDocumentCameraViewController.isSupported {
             let scripts = web.configuration.userContentController

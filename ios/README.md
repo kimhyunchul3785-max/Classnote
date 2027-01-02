@@ -72,8 +72,14 @@ TestFlight 잡은 Xcode 26 이상이 있는 `macos-26` 러너에서 빌드합니
 
 그 뒤 Run workflow로 올리면 몇 분 후 TestFlight에 빌드가 나타나고, 아이폰·아이패드에 TestFlight 앱을 설치해 시험할 수 있습니다.
 
+## 알림과 인쇄
+
+- 수업·마감 알림은 휴대폰이 직접 예약합니다(`Core/NativeReminders.swift`, `App/Reminders.swift`).
+- 웹 화면의 인쇄 버튼은 `UI/WebPrinter.swift`가 A4 PDF로 만들어 아이폰 인쇄 창에 넘깁니다. CI가 `-printcheck`로 만든 PDF의 답안지 표시 위치를 `qa/print-check.py`로 잽니다.
+
 ## 확인되지 않은 부분
 
+- 실제 프린터 출력과 실기기 알림은 아직 확인하지 않았습니다.
 - 실제 운영 계정으로 iPhone 실기기에서 첫 가입·선생님 승인·재로그인은 아직 확인하지 않았습니다(TestFlight 이후).
 - 질문 메신저의 앱 화면은 서버 내장 방식 기준입니다. 운영 서버에 질문 메신저 코드와 `0003_questions.sql`이 배포되어 있어야 합니다.
 - 운영 서버가 `Origin` 없는 앱 요청을 허용하는 것은 Android와 같습니다(동일 API).

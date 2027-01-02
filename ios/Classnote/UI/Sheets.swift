@@ -19,7 +19,7 @@ struct SheetHost: View {
             }
         }
         .tint(Palette.ink)
-        .presentationDetents(sheet == .account ? [.medium] : [.medium, .large])
+        .presentationDetents(sheet == .account ? [.medium, .large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -327,6 +327,7 @@ struct CancelSheet: View {
 struct AccountSheet: View {
     @EnvironmentObject var app: AppModel
     @State private var confirmForget = false
+    @State private var reminders = Reminders.shared.enabled
     var body: some View {
         let name = app.demo ? "학생 체험" : app.pending ? "연결 대기 중" : (app.student?["name"].string ?? "학생")
         Panel(title: name) {
@@ -336,6 +337,18 @@ struct AccountSheet: View {
                 Button("로그아웃") { app.signOut(forget: false) }.buttonStyle(PillButtonStyle()).disabled(app.changing)
                 Button("이 기기 연결 해제") { confirmForget = true }.buttonStyle(PillButtonStyle(primary: false))
                     .disabled(app.changing).padding(.top, 8)
+                if !app.pending {
+                    Toggle(isOn: $reminders) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("수업·마감 알림").strong(15).foregroundStyle(Palette.ink)
+                            Text("수업 1시간 전, 과제 마감 전 저녁에 알려요").style(12).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .tint(Palette.ink).padding(.top, 16)
+                    .onChange(of: reminders) { on in Task { await Reminders.shared.turn(on: on) } }
+                }
+                Link("개인정보·계정 삭제 안내", destination: URL(string: "https://\(API.host)/privacy")!)
+                    .font(.system(size: 13)).foregroundStyle(Palette.ink).padding(.top, 14)
                 Text("일반 로그아웃은 이 기기 확인을 유지해요. 연결을 해제하면 다음 로그인 때 본인 확인이 다시 필요해요.")
                     .style(13).foregroundStyle(Palette.muted).padding(.top, 12)
             }
