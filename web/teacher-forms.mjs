@@ -1,4 +1,4 @@
-import { appliesTo } from '/domain.mjs';
+import { appliesTo, WEEKDAYS, firstOnWeekday, weekdayIndex } from '/domain.mjs';
 
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const local = t => new Date(t + 32400000).toISOString().slice(0,16);
@@ -37,9 +37,13 @@ export function studentForm(s,o={}) {
   return {title:o.id?'학생 정보 수정':'학생 등록',button:o.id?'변경 저장':'학생 등록',body:two(field('이름',input('name',o.name,'text','required maxlength="80" autocomplete="off"')),field('휴대폰 번호',input('phone',o.phone,'tel','required placeholder="010-0000-0000"'+(o.fixedPhone?' readonly':''))))+two(field('학교',input('school',o.school,'text','required maxlength="100"')),field('학년',input('grade',o.grade,'text','required maxlength="24" placeholder="예: 고2"')))+field('소속 반',classInput(s,'className',o.className))+field('학부모 연락처 <small>선택</small>',input('parentPhone',o.parentPhone,'tel','placeholder="010-0000-0000"')),...actionMaker(f=>({type:'student.save',...(o.id?{id:o.id}:{}),...f}))};
 }
 const actionMaker=fn=>({build:fn});
+const weekdayPicker=day=>'<fieldset class="ct-field ct-weekdays"><legend>수업 요일 <small>여러 개 선택할 수 있습니다</small></legend><div>'+WEEKDAYS.map((label,i)=>'<label><input type="checkbox" name="weekday'+i+'" data-weekday="'+i+'" aria-label="'+label+'요일" '+(i===day?'checked':'')+'><span>'+label+'</span></label>').join('')+'</div><p class="ct-help" data-weekday-summary aria-live="polite"></p></fieldset>';
 export function lessonForm(s,studentId,date,existing={}) {
-  const o=existing;
-  return {title:o.id?'수업 정보 수정':'수업 등록',button:'수업 저장',body:target(s,studentId,o)+field('수업명',input('title',o.title,'text','required maxlength="120" placeholder="예: 구문 독해 심화"'))+field('수업 날짜',input('date',o.date||date||today(),'date','required'))+two(field('시작 시간',input('start',o.start||'17:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 2강의실"'))+field('반복',select('repeat',[['once','반복 없음'],['weekly','매주 같은 요일']],o.weekly?'weekly':'once'))+'<div data-weekly '+(o.weekly?'':'hidden')+'>'+field('반복 종료일 <small>선택</small>',input('until',o.until,'date'))+'</div>',...actionMaker(f=>({type:'lesson.save',...(o.id?{id:o.id}:{}),...convertTarget(f),title:f.title,date:f.date,start:f.start,end:f.end,place:f.place,weekly:f.repeat==='weekly',until:f.repeat==='weekly'?f.until:''}))};
+  const o=existing,first=o.date||date||today(),weekly=o.id?o.weekly:!studentId;
+  return {title:o.id?'수업 정보 수정':'수업 등록',button:'수업 저장',body:target(s,studentId,o)+field('수업명',input('title',o.title,'text','required maxlength="120" placeholder="예: 구문 독해 심화"'))+field('반복',select('repeat',[['weekly','매주 반복'],['once','반복 없음']],weekly?'weekly':'once'))+(o.id?'':'<div data-weekly>'+weekdayPicker(weekdayIndex(first))+'</div>')+field('<span data-date-label>수업 날짜</span>',input('date',first,'date','required'))+two(field('시작 시간',input('start',o.start||'17:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 2강의실"'))+'<div data-weekly>'+field('반복 종료일 <small>선택</small>',input('until',o.until,'date'))+'</div>',...actionMaker(f=>{
+    const repeats=f.repeat==='weekly';
+    return {type:'lesson.save',...(o.id?{id:o.id}:{}),...convertTarget(f),title:f.title,date:f.date,start:f.start,end:f.end,place:f.place,weekly:repeats,until:repeats?f.until:'',...(repeats&&!o.id?{weekdays:WEEKDAYS.map((_,i)=>i).filter(i=>f['weekday'+i])}:{})};
+  })};
 }
 export function changeLessonForm(o) {
   return {title:'이 회차 일정 변경',button:'변경 저장',body:'<div class="ct-form-context"><b>'+esc(o.title)+'</b><span>'+esc(dateLabel(o.date)+' · '+o.start+'–'+o.end)+'</span></div>'+field('변경할 날짜',input('date',o.date,'date','required'))+two(field('시작 시간',input('start',o.start,'time','required')),field('종료 시간',input('end',o.end,'time','required')))+field('장소',input('place',o.place,'text','required maxlength="120"')),...actionMaker(f=>({type:'lesson.change',lessonId:o.lessonId,originalDate:o.originalDate,cancelled:false,...f}))};
@@ -71,10 +75,24 @@ export function feedbackForm(s,b,sl) {
   return {title:'클리닉 피드백',button:'피드백 저장',body:'<div class="ct-form-context"><b>'+esc(studentName(s,b.studentId))+'</b><span>'+esc(slotLabel(sl))+'</span></div>'+field('학생에게 남길 코멘트',area('comment',b.comment,'maxlength="5000"'))+(linked?'<div class="ct-submission"><small>연결된 후속 과제</small><p>'+esc(linked.title)+'</p></div>':field('후속 과제 <small>선택</small>',input('followupTitle','','text','maxlength="150"'))+'<div data-followup hidden>'+field('과제 마감',input('followupDue',addDays(today(),3)+'T23:59','datetime-local'))+'</div>'),...actionMaker(f=>({type:'booking.feedback',bookingId:b.id,comment:f.comment,...(f.followupTitle?.trim()?{followupTitle:f.followupTitle,followupDue:f.followupDue}:{})}))};
 }
 export function adaptForm(form) {
-  const refresh=()=>{
+  // 요일을 직접 고르기 전에는 시작 날짜의 요일을 따라간다.
+  const days=[...form.querySelectorAll('[data-weekday]')];
+  let daysChosen=false;
+  const refreshWeekdays=()=>{
+    const date=form.elements.date.value;
+    if(!daysChosen&&date) days.forEach((el,i)=>{el.checked=i===weekdayIndex(date);});
+    const picked=days.flatMap((el,i)=>el.checked?[i]:[]);
+    days[0].setCustomValidity(picked.length?'':'수업 요일을 하나 이상 선택해 주세요.');
+    form.querySelector('[data-weekday-summary]').textContent=!picked.length?'수업 요일을 선택해 주세요.':date?'매주 '+picked.map(i=>WEEKDAYS[i]).join('·')+'요일, 첫 수업 '+dateLabel(picked.map(i=>firstOnWeekday(date,i)).sort()[0]):'';
+  };
+  const refresh=e=>{
+    if(e?.target.dataset.weekday) daysChosen=true;
     const type=form.elements.targetType?.value;
     form.querySelectorAll('[data-target]').forEach(el=>{el.hidden=el.dataset.target!==type;el.querySelectorAll('input,select').forEach(i=>i.disabled=el.hidden);});
-    const weekly=form.querySelector('[data-weekly]'); if(weekly) weekly.hidden=form.elements.repeat.value!=='weekly';
+    const repeats=form.elements.repeat?.value==='weekly';
+    form.querySelectorAll('[data-weekly]').forEach(el=>{el.hidden=!repeats;el.querySelectorAll('input').forEach(i=>i.disabled=!repeats);});
+    const dateLabelEl=form.querySelector('[data-date-label]'); if(dateLabelEl) dateLabelEl.textContent=repeats?'시작 날짜':'수업 날짜';
+    if(days.length) refreshWeekdays();
     const followup=form.querySelector('[data-followup]'); if(followup){followup.hidden=!form.elements.followupTitle.value.trim();form.elements.followupDue.required=!followup.hidden;}
   };
   form.addEventListener('input',refresh); refresh();
