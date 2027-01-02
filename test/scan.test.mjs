@@ -99,6 +99,9 @@ test('bad photos, foreign sheets, provider failures and missing setup leave the 
   assert.deepEqual(ok(await r.pupil('/api/workbook/open',{assignmentId:r.id})).answers,{});
   delete r.env.ANTHROPIC_API_KEY;
   assert.equal(ok(await r.pupil('/api/workbook/open',{assignmentId:r.id})).photo,false);assert.equal((await scan(r.pupil)).status,503);
+  // 운영 사이트에 등록된 이름의 키도 읽는다.
+  r.env['차현종T 관리어플 클로드 API']='test-key';
+  assert.equal(ok(await r.pupil('/api/workbook/open',{assignmentId:r.id})).photo,true);assert.notEqual((await scan(r.pupil)).status,503);
 });
 test('each student has a daily photo limit',async t=>{
   const r=await room(t,()=>({page:1,cells:[]}));
