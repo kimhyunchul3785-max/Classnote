@@ -172,7 +172,6 @@ final class Ui {
                 case "today": stroke(c,3,11,12,3.5f,21,11); stroke(c,5,10,5,20,10,20,10,14,14,14,14,20,19,20,19,10); break;
                 case "schedule": c.drawRoundRect(3.5f,5.5f,20.5f,20.5f,2,2,ink); stroke(c,4,10,20,10); stroke(c,8,3,8,7); stroke(c,16,3,16,7); break;
                 case "tasks": case "online": case "sheet": c.drawRoundRect(5,4,19,21,2,2,ink); stroke(c,9,9,15,9); stroke(c,9,13,15,13); stroke(c,9,17,13,17); break;
-                case "report": stroke(c,4,4,4,20,21,20); stroke(c,8,16,8,12); stroke(c,13,16,13,6); stroke(c,18,16,18,9); break;
                 case "clinic": c.drawRoundRect(3,4,21,17,3,3,ink); stroke(c,7,17,7,21,12,17); stroke(c,8,10,16,10); stroke(c,12,7,12,13); break;
                 case "user": c.drawCircle(12,8,3.5f,ink); c.drawArc(4,13,20,25,190,160,false,ink); break;
                 case "clock": c.drawCircle(12,12,8.5f,ink); stroke(c,12,7,12,12,15.5f,14); break;

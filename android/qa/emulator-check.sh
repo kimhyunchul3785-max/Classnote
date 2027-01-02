@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 에뮬레이터에 디버그 앱을 설치해 체험 화면, 체험 워크북, 인쇄 창, 수업 알림을 실제로 열어 본다.
+# 에뮬레이터에 디버그 앱을 설치해 체험 화면, 과제 제출 체험, 수업 알림을 실제로 열어 본다.
 # android/qa/emulator-check.sh app-debug.apk 저장할-폴더
 # 앱은 HOST를 localhost(http)로 바꿔 빌드하고 `npm run dev`(5173)가 켜져 있어야 한다. .github/workflows/android.yml 참고.
 set -uo pipefail
@@ -36,11 +36,10 @@ adb logcat -c
 adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 5
 shot 00-login
 tap "학생 화면 체험하기"; shot 01-today
-n=2; for tab in "수업 일정" "과제" "리포트" "클리닉"; do tap "$tab"; shot "0$n-tab"; n=$((n+1)); done
-tap "과제"; tap "워크북 체험" scroll; sleep 8; shot 06-workbook
-tap "답안지 PDF"; sleep 8; shot 07-print
-adb shell dumpsys activity activities | grep -q "ResumedActivity.*printspooler" && ok=yes || ok=no; expect "답안지 인쇄 창이 열림" $ok
-adb shell input keyevent BACK; sleep 3
+n=2; for tab in "수업 일정" "과제" "클리닉"; do tap "$tab"; shot "0$n-tab"; n=$((n+1)); done
+tap "과제"; tap "과제 제출 체험" scroll; sleep 8; shot 06-check
+tap "모두 맞혔어요" scroll; shot 07-check-marked
+dump | grep -q "틀린 문항" && ok=yes || ok=no; expect "과제 제출 화면이 앱 안에서 열림" $ok
 adb shell am force-stop $app
 
 # 알림: 1분 전에 울렸어야 할 수업과 2분 뒤 수업을 넣고, 시간이 바뀐 것처럼 깨운다.

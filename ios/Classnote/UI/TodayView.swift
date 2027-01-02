@@ -6,7 +6,7 @@ struct TodayView: View {
 
     var body: some View {
         let now = app.minute
-        let today = String(now.prefix(10)), month = String(today.prefix(7))
+        let today = String(now.prefix(10))
         let name = app.student?["name"].string ?? ""
         let date = NativeData.dateLabel(today)
         VStack(alignment: .leading, spacing: 0) {
@@ -14,13 +14,12 @@ struct TodayView: View {
             if wide {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 0) { cover(now); homework(now) }
-                    VStack(alignment: .leading, spacing: 0) { reportBlock(month, now); clinicBlock(now); askBlock }
+                    VStack(alignment: .leading, spacing: 0) { clinicBlock(now); askBlock }
                         .padding(.top, -24)
                 }
             } else {
                 cover(now)
                 homework(now)
-                reportBlock(month, now)
                 clinicBlock(now)
                 askBlock
             }
@@ -46,13 +45,6 @@ struct TodayView: View {
                 }
             }
         }
-    }
-
-    @ViewBuilder private func reportBlock(_ month: String, _ now: String) -> some View {
-        HeadingAction(title: NativeData.monthLabel(month) + " 리포트", label: "상세 보기") { app.goReport(month, "all") }
-        let data = NativeData.report(app.state, app.studentId, month, now)
-        MetricPair(data: data, month: month, showSelection: false)
-        Text(completionSummary(data)).style(13).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 6)
     }
 
     @ViewBuilder private func clinicBlock(_ now: String) -> some View {
@@ -197,57 +189,6 @@ struct HomeworkTile: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel(Format.join(task["title"].string, overdue ? "마감 지남" : "과제", Format.dueLabel(due), "상세 보기"))
     }
-}
-
-/// Average score and completion rate. Tapping opens the report filtered to the numbers behind it.
-struct MetricPair: View {
-    @EnvironmentObject var app: AppModel
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let data: JSON
-    let month: String
-    let showSelection: Bool
-
-    var body: some View {
-        let layout = typeSize >= .accessibility2 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        layout {
-            metric("평균 점수", key: "average", unit: "점", filter: "scores")
-            metric("과제 수행률", key: "completionRate", unit: "%", filter: "missing")
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func metric(_ label: String, key: String, unit: String, filter: String) -> some View {
-        let selected = showSelection && app.reportFilter == filter
-        let ink = selected ? Palette.white : Palette.ink, quiet = selected ? Palette.onDark : Palette.muted
-        let value = data[key].double
-        return Button { app.goReport(month, filter) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(label).style(13).foregroundStyle(quiet)
-                Group {
-                    if let value {
-                        HStack(alignment: .lastTextBaseline, spacing: 3) {
-                            Text(NativeData.num(value)).figure(44).foregroundStyle(ink)
-                            Text(unit).style(14).foregroundStyle(quiet)
-                        }
-                    } else {
-                        Text("기록 없음").style(15).foregroundStyle(quiet).frame(minHeight: 44, alignment: .bottomLeading)
-                    }
-                }
-                .padding(.top, 22)
-            }
-            .padding(.leading, 18).padding(.trailing, 16).padding(.vertical, 16)
-            .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(selected ? Palette.ink : Palette.white))
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(Format.join(label, value.map { NativeData.num($0) + unit } ?? "기록 없음",
-                                        filter == "scores" ? "환산 점수 보기" : "마감 후 미완료 과제 보기"))
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-    }
-}
-
-func completionSummary(_ data: JSON) -> String {
-    "마감된 과제 \(data["dueCount"].int)개 중 \(data["completedCount"].int)개 완료"
 }
 
 func bookingStatus(_ booking: JSON) -> String {

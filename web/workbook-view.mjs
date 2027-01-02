@@ -42,19 +42,21 @@ function whyList(extras,polite){
 }
 const conceptTags=q=>q.concepts.map(c=>'<span class="wb-tag">'+esc(c)+'</span>').join('');
 
+/** 사진에서 종이를 찾기 위한 검은 표시와 쪽 코드. */
+export const sheetMarks=(book,page)=>'<b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b>'+
+  MIDS.map(([x,y])=>'<i class="as-mark" style="left:'+(x-2)+'mm;top:'+(y-2)+'mm"></i>').join('')+
+  sheetCode(book,page).map((on,n)=>on?'<i class="as-bit" style="left:'+(codeX(n)-1.5)+'mm"></i>':'').join('');
 // 전용 답안지. 학생은 워크북에 푼 답을 이 종이에만 옮겨 적고 사진으로 보낸다. 칸 배치는 lib/sheet.mjs가 정한다.
 function answerSheetHTML(data,named){
   const pages=sheetPages(data.book.questions),mm=n=>'height:'+n.toFixed(2)+'mm';
   const cell=c=>'<div class="as-cell'+(c.marks?' is-marks':'')+'" style="'+mm(c.height)+'">'+(c.label?'<small>'+esc(c.label)+'</small>':'')+
     (c.marks?'<p>'+c.marks.map(m=>'<span'+(m.length>1?' lang="en"':'')+'>'+esc(m)+'</span>').join('')+'</p>':c.written?'<i></i><i></i>':'<i></i>')+'</div>';
-  return pages.map((columns,i)=>'<section class="as-page"><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b><b class="as-corner"></b>'+
-    MIDS.map(([x,y])=>'<i class="as-mark" style="left:'+(x-2)+'mm;top:'+(y-2)+'mm"></i>').join('')+
-    sheetCode(data.book,i+1).map((on,n)=>on?'<i class="as-bit" style="left:'+(codeX(n)-1.5)+'mm"></i>':'').join('')+
+  return pages.map((columns,i)=>'<section class="as-page">'+sheetMarks(data.book,i+1)+
     '<header><div><h1>'+esc(data.title)+' <span>답안지</span></h1>'+(i?'':'<p>워크북에 푼 답만 옮겨 적고 이 종이를 찍어 제출하세요. 본문 표현이 길면 <b>첫 두 단어 ~ 마지막 두 단어</b>로 줄여 써도 됩니다. 고른 번호나 낱말에는 V 표시를 하세요.</p>')+'</div>'+
     '<div class="as-name">이름 <u>'+esc(named?data.studentName||'':'')+'</u></div><strong>'+(i+1)+' / '+pages.length+'</strong></header>'+
     '<div class="as-cols">'+columns.map(col=>'<div>'+col.map(r=>r.head?'<h2>지문 '+esc(r.head)+'</h2>':'<div class="as-q" style="'+mm(r.height)+'"><b>'+(r.id.includes('-')?'Q'+r.id.split('-')[1]:r.id)+'</b><div>'+r.cells.map(cell).join('')+'</div></div>').join('')+'</div>').join('')+'</div></section>').join('');
 }
-function printHTML(html,name){
+export function printHTML(html,name){
   document.querySelector('.wb-print')?.remove();
   const box=document.createElement('div');box.className='wb wb-print'+(window.cnApp?.print?' is-app':'');box.innerHTML=html;
   document.body.append(box);
@@ -72,11 +74,15 @@ function sheetHTML(data){
   const extra=data.book.stage==='extra';
   const blank=(q)=>q.type==='choice'||q.type==='multi'?'<ol class="wp-choices">'+q.choices.map((c,i)=>'<li><b>'+esc(q.marks?q.marks[i]:circled(i+1))+'</b> <span lang="en">'+esc(c)+'</span></li>').join('')+'</ol>'
     :q.fields.map(f=>'<div class="wp-field">'+(f.label?'<span>'+esc(f.label)+'</span>':'')+(f.given?'<em>'+esc(f.given)+'</em>':f.options?'<em>'+f.options.map(esc).join(' / ')+'</em>':'<i></i>')+'</div>').join('');
-  return '<section class="wp-sheet"><header><h1>'+esc(data.title)+'</h1><p><b>'+esc(data.studentName||'')+'</b> · 마감 '+esc(dueText(data.due))+' · '+data.book.questions.length+'문항</p></header>'+
-    (extra?'<div class="wp-why"><h2>이 문항들이 배정된 이유</h2><table><thead><tr><th>추가문항</th><th>워크북에서 틀린 문항</th><th>연습할 내용</th></tr></thead><tbody>'+data.book.questions.map(q=>'<tr><td>'+questionName(q.id)+'</td><td>'+esc(q.why.from.map(questionName).join(', '))+'</td><td>'+esc(q.why.concepts.join(', ')+(q.why.tips.length?': '+q.why.tips.join(', '):''))+'</td></tr>').join('')+'</tbody></table></div>':'')+
+  return '<section class="wp-sheet"><header><h1>'+esc(data.title)+'</h1><p><b>'+esc(data.studentName||'')+'</b> · '+esc(data.hard?data.className:'마감 '+dueText(data.due))+' · '+data.book.questions.length+'문항</p></header>'+
+    (extra?'<div class="wp-why"><h2>이 문항들이 배정된 이유</h2><table><thead><tr><th>추가문항</th><th>'+(data.hard?'틀리거나 어려운 문항':'워크북에서 틀린 문항')+'</th><th>연습할 내용</th></tr></thead><tbody>'+data.book.questions.map(q=>'<tr><td>'+questionName(q.id)+'</td><td>'+esc(q.why.from.map(id=>questionName(id)+(data.hard?.includes(id)?' (어려움)':'')).join(', '))+'</td><td>'+esc(q.why.concepts.join(', ')+(q.why.tips.length?': '+q.why.tips.join(', '):''))+'</td></tr>').join('')+'</tbody></table></div>':'')+
     data.book.passages.map(p=>'<article class="wp-passage"><h2>'+p.no+' <span>'+esc(p.heading)+'</span></h2>'+passageHTML(p).replace('<details class="wb-vocab">','<details class="wb-vocab" open>')+
       data.book.questions.filter(q=>passageOf(q.id)===p.no).map(q=>'<div class="wp-q"><p><b>'+(q.id.includes('-')?'Q'+q.id.split('-')[1]:q.id)+'</b> '+esc(q.prompt)+'</p>'+(q.box?'<p class="wb-box" lang="en">'+esc(q.box)+'</p>':'')+blank(q)+'</div>').join('')+'</article>').join('')+'</section>';
 }
+// 선생님이 채점할 때 보는 정답표. 학생 한 명 몫이 한 표다.
+const keyHTML=data=>'<section class="wp-sheet"><header><h1>'+esc(data.title)+' <span>정답표</span></h1><p><b>'+esc(data.studentName||'')+'</b>'+(data.book.questions.some(q=>q.draft)?' · 선생님 확인 전 초안':'')+'</p></header><table class="wp-key"><tbody>'+data.book.questions.map(q=>'<tr><th>'+questionName(q.id)+'</th><td>'+shownSolution(q)+'</td><td>'+esc(q.explain||'')+'</td></tr>').join('')+'</tbody></table></section>';
+/** 클리닉에서 나눠 줄 학생별 추가문항. sheets = check/extras 응답, key=true면 정답표를 맨 뒤에 모아 붙인다. */
+export function printExtras(sheets,name,key){printHTML(sheets.map(sheetHTML).join('')+(key?sheets.map(keyHTML).join(''):''),name);}
 /** 인쇄 창을 연다. 브라우저의 ‘PDF로 저장’으로 학생별 PDF를 만들 수 있다. sheets = workbook/open 응답 배열, 학생마다 새 쪽에서 시작한다. */
 export function printWorkbooks(sheets){
   // 추가문항은 학생마다 문항이 달라서 그 학생의 답안지를 뒤에 붙인다.
@@ -103,7 +109,7 @@ const jpeg=(image,quality)=>{
   for(let i=0,j=0;i<image.data.length;i++,j+=4){out.data[j]=out.data[j+1]=out.data[j+2]=image.data[i];out.data[j+3]=255;}
   pen.putImageData(out,0,0);return canvas.toDataURL('image/jpeg',quality);
 };
-const RETAKE={
+export const RETAKE={
   none:'네 모서리의 검은 표시를 찾지 못했어요. 답안지 한 쪽이 모두 보이게 찍어 주세요.',
   foreign:'이 워크북의 답안지가 아닌 것 같아요. 제목과 주차를 확인해 주세요.',
   far:'답안지가 작게 찍혔어요. 조금 더 가까이에서 찍어 주세요.',
@@ -112,7 +118,7 @@ const RETAKE={
   shadow:'답안지에 그림자가 짙어요. 그림자가 비켜난 곳에서 찍어 주세요.',
 };
 /** 사진을 펴서 칸별로 자르고, 읽기 어려운 사진이면 이유를 함께 돌려준다. → {problems, page?, url, cells?} */
-async function prepare(file,book){
+export async function prepare(file,book,{pages=sheetPages(book.questions).length,boxes}={}){
   let image;
   try{image=await createImageBitmap(file,{imageOrientation:'from-image'});}catch{throw new Error('사진을 열지 못했어요. 다른 사진으로 다시 시도해 주세요.');}
   const scale=Math.min(1,3600/Math.max(image.width,image.height)),canvas=document.createElement('canvas');
@@ -121,12 +127,12 @@ async function prepare(file,book){
   image.close?.();
   const gray=toGray(pen.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
   canvas.width=canvas.height=0;
-  const found=locateSheet(gray,book,sheetPages(book.questions).length);
+  const found=locateSheet(gray,book,pages);
   if(!found.map)return {problems:[found.status],url:await shrink(file)};
-  const {page,cells}=flatten(gray,found,book),{problems}=inspect(gray,found);
+  const {page,cells}=flatten(gray,found,book,boxes),{problems}=inspect(gray,found);
   return {problems,page:found.page,url:jpeg(page,.75),cells:cells.length?Object.fromEntries(cells.map(c=>[c.key,jpeg(c,.8).split(',')[1]])):undefined};
 }
-const fromBase64=text=>new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type:'image/jpeg'});
+export const fromBase64=text=>new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type:'image/jpeg'});
 
 /** 학생용: 풀이, 답안지 사진 제출, 채점 결과. deps = {open, act, scan, studentId, embedded, onClose, onDone} */
 export function mountWorkbook(el,assignmentId,deps){

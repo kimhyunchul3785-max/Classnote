@@ -71,11 +71,11 @@ final class ChatScreen {
             ui.gap(top, 10);
         }
         LinearLayout names = ui.column();
-        TextView title = ui.text(book ? "워크북" : "차현종 선생님", 16, Ui.BLACK, true);
+        TextView title = ui.text(book ? "과제" : "차현종 선생님", 16, Ui.BLACK, true);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         names.addView(title);
         ui.gap(names, 3);
-        names.addView(ui.text(book ? "제출하면 바로 채점하고 추가문항을 받아요" : demo ? "체험 대화 · 실제로 전송되지 않아요" : "수업·과제 질문을 남기면 확인 후 답장해요", 12, Ui.MUTED, false));
+        names.addView(ui.text(book ? "제출하면 선생님께 바로 전달돼요" : demo ? "체험 대화 · 실제로 전송되지 않아요" : "수업·과제 질문을 남기면 확인 후 답장해요", 12, Ui.MUTED, false));
         top.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         frame.addView(top, -1, -2);
 
@@ -92,7 +92,7 @@ final class ChatScreen {
         settings.setMediaPlaybackRequiresUserGesture(true);
         if (book) WebPrinter.attach(app, web);
         ProgressBar spinner = new ProgressBar(app);
-        TextView error = ui.text((book ? "워크북을" : "메신저를") + " 열지 못했어요.\n인터넷 연결을 확인한 뒤 다시 열어 주세요.", 14, Ui.MUTED, false);
+        TextView error = ui.text((book ? "과제를" : "메신저를") + " 열지 못했어요.\n인터넷 연결을 확인한 뒤 다시 열어 주세요.", 14, Ui.MUTED, false);
         error.setGravity(Gravity.CENTER);
         error.setVisibility(View.GONE);
         web.setWebViewClient(new WebViewClient() {

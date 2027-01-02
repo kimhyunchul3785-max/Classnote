@@ -46,8 +46,8 @@ public final class MainActivity extends Activity {
     private boolean unreadBusy;
     private final Handler clock = new Handler(Looper.getMainLooper());
     private static final String MODE = "classnote_mode";
-    private final String[] keys = {"today","schedule","tasks","report","clinic"};
-    private final String[] labels = {"오늘","수업 일정","과제","리포트","클리닉"};
+    private final String[] keys = {"today","schedule","tasks","clinic"};
+    private final String[] labels = {"오늘","수업 일정","과제","클리닉"};
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!active) return;
@@ -474,7 +474,6 @@ public final class MainActivity extends Activity {
         switch(currentTab) {
             case "schedule": learning.schedule(page); break;
             case "tasks": work.tasks(page); break;
-            case "report": learning.report(page); break;
             case "clinic": work.clinic(page); break;
             default: currentTab="today"; learning.today(page); if (!pending()) askCard(page);
         }

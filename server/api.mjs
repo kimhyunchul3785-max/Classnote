@@ -1,6 +1,8 @@
 import {normalizePhone} from '../lib/domain.mjs';
-import {mutate,statistics,view,workbook} from './store.mjs';
+import {extras,mutate,statistics,task,view,workbook} from './store.mjs';
 import {scanSheet,sheetPhoto} from './scan.mjs';
+import {handleFile} from './files.mjs';
+import {handleWords} from './words.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {handleInvite} from './invite.mjs';
 import {handlePush,pushSubmission} from './push.mjs';
@@ -22,6 +24,8 @@ function getCookie(req,key) {
   return found ? found.slice(key.length+1) : '';
 }
 const cookie=(key,value,seconds)=>key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; Secure; SameSite=Lax';
+// 사진, PDF 조각, 단어장처럼 큰 요청만 따로 늘려 받는다.
+const BODY_LIMIT={'workbook/scan':4000000,'words/scan':4000000,'words/import':9000000,'files/put':1500000,'words/save':600000};
 async function parse(req,max=80000) {
   if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) deny('JSON 요청이 필요합니다.',415);
   const reader=req.body?.getReader();
@@ -84,7 +88,7 @@ async function route(req,env,ctx) {
   if(req.method!=='POST')deny('지원하지 않는 요청입니다.',405);
   const origin=req.headers.get('Origin');
   if ((origin && origin!==url.origin)||req.headers.get('Sec-Fetch-Site')==='cross-site') deny('다른 사이트의 요청은 허용되지 않습니다.',403);
-  const body=await parse(req,api==='workbook/scan'?4000000:undefined), ip=req.headers.get('CF-Connecting-IP')||'local';
+  const body=await parse(req,BODY_LIMIT[api]), ip=req.headers.get('CF-Connecting-IP')||'local';
   if(api==='auth/teacher'){
     await limit(db,'teacher/'+ip,10);
     if(!env.TEACHER_KEY_HASH)deny('선생님 로그인 설정이 필요합니다.',503);
@@ -107,13 +111,17 @@ async function route(req,env,ctx) {
   const auth=await getSession(req,db);
   if(api==='action'){
     const saved=await mutate(db,auth.actor,body,auth);
-    if(body.type==='record.submit'||body.type==='workbook.submit'){
+    if(['record.submit','workbook.submit','check.submit'].includes(body.type)){
       const push=pushSubmission(db,env,saved);
       if(ctx?.waitUntil)ctx.waitUntil(push);else await push;
     }
     return json(saved);
   }
   if(api.startsWith('push/'))return json(await handlePush(db,env,auth,api,body));
+  if(api==='task/open')return json(await task(db,auth.actor,body,env));
+  if(api==='check/extras')return json(await extras(db,auth.actor,body));
+  if(api.startsWith('files/'))return json(await handleFile(db,auth.actor,api,body));
+  if(api.startsWith('words/'))return json(await handleWords(db,env,auth,api,body,ctx));
   if(api==='workbook/open')return json(await workbook(db,auth.actor,body,env));
   if(api==='workbook/stats')return json(await statistics(db,auth.actor,body));
   if(api==='workbook/scan')return json(await scanSheet(db,env,auth.actor,body,auth));

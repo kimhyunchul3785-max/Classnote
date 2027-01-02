@@ -280,8 +280,8 @@ struct WorkbookView: View {
             HStack(spacing: 10) {
                 RoundIconButton(icon: .back, label: "뒤로", iconSize: 22) { close() }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("워크북").strong(16).foregroundStyle(Palette.ink)
-                    Text("제출하면 바로 채점하고 추가문항을 받아요").style(12).foregroundStyle(Palette.muted)
+                    Text("과제").strong(16).foregroundStyle(Palette.ink)
+                    Text("제출하면 선생님께 바로 전달돼요").style(12).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 0)
             }

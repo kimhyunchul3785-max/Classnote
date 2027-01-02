@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {"node": ">=24"},
-  "scripts": {"dev":"node scripts/dev.mjs", "build":"node scripts/build.mjs", "test":"node --test test/*.test.mjs", "vendor:stream":"node scripts/vendor-stream-chat.mjs"},
+  "scripts": {"dev":"node scripts/dev.mjs", "build":"node scripts/build.mjs", "test":"node --test test/*.test.mjs", "vendor:stream":"node scripts/vendor-stream-chat.mjs", "vendor:pdf":"node scripts/vendor-pdf-lib.mjs"},
   "dependencies": {"@anthropic-ai/sdk":"1.25.0"},
-  "devDependencies": {"esbuild":"0.28.0","stream-chat":"9.56.1"}
+  "devDependencies": {"esbuild":"0.28.0","pdf-lib":"1.17.1","stream-chat":"9.56.1"}
 }
