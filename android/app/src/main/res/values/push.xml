@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firebase 프로젝트 값. google-services.json의 mobilesdk_app_id, project_number, current_key, project_id를 옮겨 적는다.
+     비밀 키가 아니다(서버의 서비스 계정 JSON은 여기에 넣지 않는다). 비어 있으면 제출 푸시만 꺼진다. -->
+<resources>
+    <string name="google_app_id" translatable="false"></string>
+    <string name="gcm_defaultSenderId" translatable="false"></string>
+    <string name="google_api_key" translatable="false"></string>
+    <string name="project_id" translatable="false"></string>
+</resources>

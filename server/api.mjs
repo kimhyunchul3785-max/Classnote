@@ -3,6 +3,7 @@ import {mutate,statistics,view,workbook} from './store.mjs';
 import {scanSheet,sheetPhoto} from './scan.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {handleInvite} from './invite.mjs';
+import {handlePush,pushSubmission} from './push.mjs';
 import {chatToken,chatUnread,messagesList,messageSend,messageRead,messageInbox} from './chat.mjs';
 
 const DAY=86400000, SESSION='__Host-cn_session', DEVICE='__Host-cn_device';
@@ -63,7 +64,7 @@ async function studentLogin(req,db,body) {
   const session=await startSession(db,'student',id,device,[extension]);
   return json({ok:true},200,[session,cookie(DEVICE,getCookie(req,DEVICE),180*86400)]);
 }
-async function route(req,env) {
+async function route(req,env,ctx) {
   const url=new URL(req.url), path=url.pathname, api=path.replace(/^\/api\//,'');
   const db=env.DB?.withSession ? env.DB.withSession('first-primary') : env.DB;
   if(!db)deny('수업 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',503);
@@ -96,13 +97,21 @@ async function route(req,env) {
   if(api.startsWith('auth/enroll')){const res=await handleEnrollment(req,db,env,api,body,{getSession,json,deny,random,digest,cookie,getCookie,startSession,limit,normalizePhone});if(res)return res;deny('페이지를 찾을 수 없습니다.',404);}
   if(api==='auth/logout'||api==='auth/forget'){
     const forget=api==='auth/forget', dev=await digest(getCookie(req,DEVICE)), token=await digest(getCookie(req,SESSION));
-    const clear=[db.prepare('DELETE FROM class_sessions WHERE token=?').bind(token)];
+    const clear=[db.prepare('DELETE FROM class_sessions WHERE token=?').bind(token),db.prepare('DELETE FROM class_push_devices WHERE session=?').bind(token)];
     if(forget)clear.push(db.prepare('UPDATE class_signup_clients SET revoked=1 WHERE proof=?').bind(await digest(getCookie(req,'__Host-cn_signup'))),db.prepare("UPDATE device_enrollments SET status='denied' WHERE proof=? AND status!='consumed'").bind(await digest(getCookie(req,'__Host-cn_enroll'))),db.prepare('DELETE FROM trusted_devices WHERE token=?').bind(dev),db.prepare('DELETE FROM class_sessions WHERE device=?').bind(dev));
     await db.batch(clear);
     return json({ok:true},200,forget?[cookie(SESSION,'',0),cookie(DEVICE,'',0),cookie('__Host-cn_enroll','',0),cookie('__Host-cn_signup','',0)]:[cookie(SESSION,'',0)]);
   }
   const auth=await getSession(req,db);
-  if(api==='action')return json(await mutate(db,auth.actor,body,auth));
+  if(api==='action'){
+    const saved=await mutate(db,auth.actor,body,auth);
+    if(body.type==='record.submit'||body.type==='workbook.submit'){
+      const push=pushSubmission(db,env,saved);
+      if(ctx?.waitUntil)ctx.waitUntil(push);else await push;
+    }
+    return json(saved);
+  }
+  if(api.startsWith('push/'))return json(await handlePush(db,env,auth,api,body));
   if(api==='workbook/open')return json(await workbook(db,auth.actor,body,env));
   if(api==='workbook/stats')return json(await statistics(db,auth.actor,body));
   if(api==='workbook/scan')return json(await scanSheet(db,env,auth.actor,body,auth));
@@ -115,8 +124,9 @@ async function route(req,env) {
   if(api==='chat/inbox')return json(await messageInbox(db,auth.actor));
   deny('페이지를 찾을 수 없습니다.',404);
 }
-export async function handleApi(req,env) {
-  try{return await route(req,env);}
+/** ctx = Worker 실행 문맥. 있으면 푸시를 응답 뒤에 보낸다. */
+export async function handleApi(req,env,ctx) {
+  try{return await route(req,env,ctx);}
   catch(error){
     if(!error.status)console.error('Classnote API request failed',new URL(req.url).pathname,error.name);
     return json({error:error.status?error.message:'저장 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',reason:error.reason},error.status||500);

@@ -31,6 +31,10 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <!-- 학생 휴대폰은 푸시에 등록하지 않는다. 선생님이 알림을 켤 때만 TeacherPush가 등록한다. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/notice" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="submits" />
         <provider android:name=".PhotoProvider" android:authorities="kr.chaenglish.student.photo"
             android:exported="false" android:grantUriPermissions="true" />
     </application>

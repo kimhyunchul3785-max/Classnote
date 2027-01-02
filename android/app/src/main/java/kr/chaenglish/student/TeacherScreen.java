@@ -32,6 +32,7 @@ final class TeacherScreen {
     private final MainActivity app;
     private final Ui ui;
     private WebView web;
+    private TeacherPush push;
     private boolean failed, left;
 
     TeacherScreen(MainActivity app) { this.app = app; this.ui = app.ui; }
@@ -51,6 +52,7 @@ final class TeacherScreen {
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setSupportZoom(false);
         WebPrinter.attach(app, web);
+        push = TeacherPush.attach(app, web);
 
         ProgressBar spinner = new ProgressBar(app);
         LinearLayout error = ui.column();
@@ -128,6 +130,7 @@ final class TeacherScreen {
         if (web != null && web.canGoBack()) { web.goBack(); return true; }
         return false;
     }
+    void onPushPermission() { if (web != null) push.onPermission(); }
     void pause() { if (web != null) web.onPause(); CookieManager.getInstance().flush(); }
     void resume() { if (web != null) web.onResume(); }
 

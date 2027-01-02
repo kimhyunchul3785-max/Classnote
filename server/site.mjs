@@ -1,7 +1,7 @@
 import {handleApi} from './api.mjs';
-export function serveSite(req,env,assets) {
+export function serveSite(req,env,assets,ctx) {
   const path=new URL(req.url).pathname;
-  if(path.startsWith('/api/'))return handleApi(req,env);
+  if(path.startsWith('/api/'))return handleApi(req,env,ctx);
   if(!['GET','HEAD'].includes(req.method))return new Response(null,{status:405});
   const file=assets[path==='/'?'/index.html':path==='/privacy'?'/privacy.html':path];
   if(!file || !Array.isArray(file))return new Response('페이지를 찾을 수 없습니다.',{status:404});

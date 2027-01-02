@@ -9,12 +9,14 @@ android {
         applicationId 'kr.chaenglish.student'
         minSdk 24
         targetSdk 36
-        versionCode 10
-        versionName '2.7.0'
+        versionCode 11
+        versionName '2.8.0'
     }
 }
 
 dependencies {
     // 답안지 문서 스캔 화면. 화면과 인식 모델은 Google Play 서비스가 제공한다.
+    // 선생님 휴대폰의 제출 알림(닫힌 앱). 프로젝트 값은 res/values/push.xml에 있다.
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
     implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
 }

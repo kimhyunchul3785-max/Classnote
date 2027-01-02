@@ -58,6 +58,7 @@ struct TeacherWebPage: UIViewRepresentable {
         config.websiteDataStore = .default()
         let web = WKWebView(frame: .zero, configuration: config)
         WebPrinter.attach(to: web)
+        TeacherPush.attach(to: web)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false

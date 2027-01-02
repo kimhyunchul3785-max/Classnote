@@ -174,6 +174,10 @@ public final class MainActivity extends Activity {
         if (request == ChatScreen.PICK_PHOTOS && chat != null) chat.onPhotos(result, data);
         if (request == ChatScreen.SCAN_SHEET && chat != null) chat.onScan(result, data);
     }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == TeacherPush.ASK && teacher != null) teacher.onPushPermission();
+    }
     @Override public void onDestroy() {
         generation++;
         clock.removeCallbacks(tick);
