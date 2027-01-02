@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {library} from '../server/workbooks/index.mjs';
-import {WORKBOOKS,passageOf} from '../lib/workbook.mjs';
-import {checkTally,extraPages,marksOf,missedBook,questionIds} from '../lib/tasks.mjs';
+import {BOOKS,checkTally,extraNumbers,marksText,missedBook,pagesFor,questionIds,sheetTitle} from '../lib/tasks.mjs';
 import {gradeWord,parseWords,sameKey,wordBoxes,wordPages} from '../lib/words.mjs';
 import {fixture,learnerRecord,enroll,send,denied,ok} from './http-fixture.mjs';
 
@@ -25,12 +23,9 @@ async function room(t,reply){
 }
 const slot=async(teacher,start,end,capacity=1)=>ok(await send(teacher,{type:'slot.save',date:'2029-12-20',start,end,place:'클리닉실',capacity,changeUntil:'2029-12-20T09:00'})).result.id;
 const check=async(teacher,more={})=>ok(await send(teacher,{type:'check.save',title:'1주차',targetType:'class',targetId:'A반',due:DUE,groups:[3,1,2],extra:null,...more})).result.id;
+const check2=async(teacher,v,extra)=>ok(await send(teacher,{type:'check.save',title:v.title,targetType:'class',targetId:'A반',due:DUE,groups:v.groups,review:v.review,extra})).result.id;
 const stateOf=async client=>ok(await client('/api/state')).state;
 
-test('the week 1 preset matches the real workbook',()=>{
-  const count=new Map();for(const q of library.week1.main.questions)count.set(passageOf(q.id),(count.get(passageOf(q.id))||0)+1);
-  assert.deepEqual(WORKBOOKS[0].groups,[...count.values()]);
-});
 test('wrong items, hard items and the clinic time are saved together, or not at all',async t=>{
   const r=await room(t),id=await check(r.teacher),first=await slot(r.teacher,'15:00','15:30'),second=await slot(r.teacher,'16:00','16:30');
   const done=ok(await send(r.one,{type:'check.submit',assignmentId:id,wrong:['1-2','2'],hard:['2','3-1'],slotId:first}));
@@ -50,20 +45,41 @@ test('wrong items, hard items and the clinic time are saved together, or not at 
   denied(await send(r.teacher,{...edit,groups:[3,1,3],extra:null}));ok(await send(r.teacher,{...edit,groups:[3,1,2],extra:{file:'a'.repeat(32),name:'추가.pdf',pages:6,map:[[1,2],[3],[3,6]]}}));
   denied(await send(r.teacher,{...edit,groups:[3,1,2],extra:{file:'a'.repeat(32),name:'x',pages:2,map:[[1],[2],[3]]}}));
 });
-test('extra pages follow the marks and never reach students',async t=>{
+test('wrong practice numbers pick the same extra numbers, and review marks do not',async t=>{
   assert.deepEqual(questionIds([3,1,2]),['1-1','1-2','1-3','2','3-1','3-2']);
-  const extra={map:[[1,2],[3],[3,6]]},marks={wrong:['3-1','1-2'],hard:['2']};
-  assert.deepEqual(extraPages(extra,marksOf(marks)).map(p=>p.page),[1,2,3,6]);assert.deepEqual(extraPages(extra,marksOf(marks,false)).map(p=>p.page),[1,2,3,6]);
-  assert.deepEqual(extraPages(extra,['2']),[{page:3,from:[2]}]);
-  const r=await room(t),id=await check(r.teacher,{groups:WORKBOOKS[0].groups,extra:{source:'week1'}});
-  ok(await send(r.one,{type:'check.submit',assignmentId:id,wrong:['1-1'],hard:['2-1']}));
-  assert.equal(JSON.stringify(await stateOf(r.one)).includes('week1'),false);
-  denied(await r.one('/api/check/extras',{assignmentId:id,studentIds:[r.a.id]}));denied(await r.two('/api/files/get',{id:'x',part:0}));
-  const {sheets}=ok(await r.teacher('/api/check/extras',{assignmentId:id,studentIds:[r.a.id,r.b.id]}));
-  assert.equal(sheets.length,1);assert.ok(sheets[0].book.questions.length>=2);assert.deepEqual(sheets[0].hard,['02-1']);
-  assert.ok(sheets[0].book.questions.every(q=>q.why.from.every(x=>['01-1','02-1'].includes(x))));
-  const only=ok(await r.teacher('/api/check/extras',{assignmentId:id,studentIds:[r.a.id],hard:false})).sheets[0];assert.ok(only.book.questions.every(q=>q.why.from.join()==='01-1'));
-  const s=await stateOf(r.teacher);assert.deepEqual(checkTally(s.assignments[0],s.records).map(x=>x.id),['1-1','2-1']);
+  const [v]=BOOKS;assert.equal(v.review,10);assert.equal(v.groups.length,20);assert.equal(v.groups.slice(0,10).reduce((a,b)=>a+b),42);
+  // 연습 1번은 문제, 4번은 질문 1, 9번은 질문 2를 틀렸다. 복습 2번은 추가 문항과 관계없다.
+  const check={wrong:['2-1','11-1','14-2','19-3'],hard:['15-1','3-1']};
+  assert.deepEqual(extraNumbers(v,check),[1,4,9]);assert.deepEqual(extraNumbers(v,check,true),[1,4,5,9]);
+  assert.equal(marksText(v,check.wrong),'복습 2번 Q1, 연습 1번 문제, 연습 4번 질문 1, 연습 9번 질문 2');
+  assert.deepEqual(pagesFor([[1,2],[3],[3,4]],[2,3]),[3,4]);
+  assert.equal(sheetTitle('WEEK 1 대의파악 워크북'),'WEEK1 추가 문항');assert.equal(sheetTitle('대의파악 12주차'),'WEEK12 추가 문항');
+  const r=await room(t),one=n=>Array.from({length:10},(_,i)=>[i+n]),file={file:'a'.repeat(32),name:'추가.pdf',pages:10};
+  const extra={...file,map:one(1),key:{file:'b'.repeat(32),name:'답지.pdf',pages:10,map:one(1)}},id=await check2(r.teacher,v,extra);
+  ok(await send(r.one,{type:'check.submit',assignmentId:id,...check}));
+  // 학생에게는 파일 정보가 내려가지 않는다.
+  const mine=await stateOf(r.one);assert.equal(JSON.stringify(mine).includes('추가.pdf'),false);assert.equal(mine.assignments[0].workbook.review,10);
+  denied(await r.two('/api/files/get',{id:'a'.repeat(32),part:0}));
+  const s=await stateOf(r.teacher);assert.equal(s.assignments[0].workbook.extra.key.name,'답지.pdf');assert.deepEqual(checkTally(s.assignments[0],s.records).map(x=>x.id).slice(0,4),check.wrong);
+  for(const bad of [{...extra,map:one(1).slice(1)},{...extra,key:{...extra.key,map:one(5)}}])denied(await send(r.teacher,{type:'check.save',title:'x',targetType:'class',targetId:'A반',due:DUE,groups:v.groups,review:10,extra:bad}));
+  denied(await send(r.teacher,{type:'check.save',title:'x',targetType:'class',targetId:'A반',due:DUE,groups:[1,1],review:2,extra:null}));
+});
+test('clinic times open at once, hold two students each and belong to one class',async t=>{
+  const r=await room(t),c=await learnerRecord(r.teacher,'학생 다','01000009003','A반'),d=await learnerRecord(r.teacher,'학생 라','01000009004','B반');
+  const three=await enroll(r.env,r.teacher,c),other=await enroll(r.env,r.teacher,d);
+  const open={type:'slot.open',date:'2029-12-24',weeks:1,ranges:[{start:'13:00',end:'18:00'},{start:'19:00',end:'21:00'}],step:30,capacity:2,className:'A반',place:'상담실',change:'noon'};
+  const made=ok(await send(r.teacher,open));assert.ok(made.result.id);
+  const slots=(await stateOf(r.one)).slots;assert.deepEqual([slots.length,slots[0].start,slots[9].end,slots[10].start,slots[13].end],[14,'13:00','18:00','19:00','21:00']);
+  assert.ok(slots.every(x=>x.remaining===2&&x.changeUntil==='2029-12-24T12:00'));
+  const pick={type:'booking.create',slotId:slots[0].id};
+  ok(await send(r.one,pick));ok(await send(r.two,pick));assert.equal((await send(three,pick)).status,409);
+  // 다른 반 학생에게는 보이지 않고, 주소를 알아도 신청할 수 없다.
+  assert.equal((await stateOf(other)).slots.length,0);assert.equal((await send(other,{...pick,slotId:slots[1].id})).status,403);
+  // 겹치는 시간이 하나라도 있으면 아무것도 열지 않는다.
+  assert.equal((await send(r.teacher,{...open,date:'2029-12-17',weeks:2})).status,409);assert.equal((await stateOf(r.teacher)).slots.length,14);
+  for(const bad of [{ranges:[]},{ranges:[{start:'13:00',end:'13:40'}]},{step:0},{weeks:13}])denied(await send(r.teacher,{...open,date:'2029-12-31',...bad}));
+  denied(await send(r.one,{...open,date:'2029-12-31'}));denied(await send(r.teacher,{type:'slot.remove',id:slots[0].id}));
+  ok(await send(r.teacher,{type:'slot.remove',date:'2029-12-24'}));assert.deepEqual((await stateOf(r.teacher)).slots.map(x=>x.id),[slots[0].id]);
 });
 test('extra question PDFs are stored in parts for the teacher only',async t=>{
   const r=await room(t),pdf='JVBERi0xLjcK';

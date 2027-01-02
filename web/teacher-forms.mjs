@@ -56,9 +56,25 @@ export function recordForm(state,ass,studentId) {
   const rec=state.records.find(r=>r.assignmentId===ass.id && r.studentId===studentId);
   return {title:'학습 기록 입력',button:'기록 저장',body:'<div class="ct-form-context"><b>'+esc(studentName(state,studentId))+'</b><span>'+esc(ass.title)+'</span></div>'+(rec?.submission?'<div class="ct-submission"><small>학생 제출 답안</small><p>'+esc(rec.submission)+'</p></div>':'')+field(ass.kind==='exam'?'응시 여부':'과제 수행',select('completed',[['false',ass.kind==='exam'?'미응시':'미완료'],['true',ass.kind==='exam'?'응시':'완료']],String(rec?.completed??false)))+field('점수 <small>'+esc(ass.maxScore)+'점 만점</small>',input('score',rec?.score??'','number','step="any" min="0" max="'+esc(ass.maxScore)+'" placeholder="미채점"'))+'<label class="ct-check"><input type="checkbox" name="published" '+(rec?.published?'checked':'')+'>학생에게 점수 공개</label>',...actionMaker(f=>({type:'record.save',assignmentId:ass.id,studentId,completed:f.completed==='true',score:f.score===''?null:Number(f.score),published:f.published==='on'}))};
 }
-export function slotForm(date,o={}) {
-  const day=o.date||date||addDays(today(),1);
-  return {title:o.id?'클리닉 일정 조정':'클리닉 개설',button:o.id?'변경 저장':'시간대 개설',body:field('클리닉 날짜',input('date',day,'date','required'))+two(field('시작 시간',input('start',o.start||'18:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+two(field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 상담실"')),field('정원',input('capacity',o.capacity??1,'number','required min="1" step="1"')))+field('학생 변경·취소 기한',input('changeUntil',o.changeUntil||day+'T12:00','datetime-local','required')),...actionMaker(f=>({type:'slot.save',...(o.id?{id:o.id}:{}),...f,capacity:Number(f.capacity)}))};
+const classSelect=(s,value='')=>select('className',[['','모든 반'],...[...new Set([...classNames(s),value])].filter(Boolean).map(x=>[x,x])],value);
+/** 클리닉 시간을 같은 간격으로 나눠 한꺼번에 여는 창. 처음 값은 가장 최근에 연 날의 장소·정원·반을 따른다. */
+export function openSlotsForm(s) {
+  const last=[...s.slots].sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start))[0],monday=addDays(today(),7-(new Date(today()+'T00:00:00Z').getUTCDay()+6)%7);
+  const range=(i,a,b,more)=>two(field((i===1?'첫 번째':'두 번째')+' 시작'+(more?' <small>선택</small>':''),input('start'+i,a,'time',more?'':'required')),field('끝',input('end'+i,b,'time',more?'':'required')));
+  const read=f=>[1,2].filter(i=>f['start'+i]||f['end'+i]).map(i=>({start:f['start'+i],end:f['end'+i]}));
+  return {title:'클리닉 시간 열기',button:'시간 열기',body:two(field('날짜',input('date',monday,'date','required')),field('반복',select('weeks',[['1','이 날만'],['2','매주 2주'],['4','매주 4주'],['8','매주 8주'],['12','매주 12주']],'1')))+range(1,'13:00','18:00')+range(2,'19:00','21:00',true)+
+    two(field('간격',select('step',[['15','15분'],['20','20분'],['30','30분'],['40','40분'],['60','60분']],'30')),field('시간마다 최대 인원',input('capacity',2,'number','required min="1" max="1000"')))+two(field('신청할 수 있는 반',classSelect(s,last?.className||'')),field('장소',input('place',last?.place||'','text','required maxlength="120" placeholder="예: 상담실"')))+
+    field('학생이 바꾸거나 취소할 수 있는 기한',select('change',[['noon','당일 낮 12시'],['eve','전날 밤 10시'],['start','시작할 때까지']],'noon'))+'<p class="ct-help" data-slot-count role="status"></p>',
+    mount(form){
+      const info=form.querySelector('[data-slot-count]'),minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+      const count=()=>{const f=Object.fromEntries(new FormData(form)),n=read(f).reduce((sum,r)=>sum+(r.start&&r.end&&r.end>r.start?Math.floor((minutes(r.end)-minutes(r.start))/Number(f.step)):0),0);info.textContent=f.date?dateLabel(f.date)+'에 '+n+'타임, 최대 '+n*Number(f.capacity||0)+'명'+(f.weeks>1?' · '+f.weeks+'주 동안 같은 요일에 엽니다.':'이 신청할 수 있습니다.'):'';};
+      form.addEventListener('input',count);form.addEventListener('change',count);count();
+    },
+    build:f=>({type:'slot.open',date:f.date,weeks:Number(f.weeks),ranges:read(f),step:Number(f.step),capacity:Number(f.capacity),className:f.className,place:f.place,change:f.change})};
+}
+export function slotForm(s,o={}) {
+  const day=o.date;
+  return {title:'클리닉 일정 조정',button:'변경 저장',body:field('클리닉 날짜',input('date',day,'date','required'))+two(field('시작 시간',input('start',o.start||'18:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+two(field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 상담실"')),field('정원',input('capacity',o.capacity??1,'number','required min="1" step="1"')))+field('신청할 수 있는 반',classSelect(s,o.className))+field('학생 변경·취소 기한',input('changeUntil',o.changeUntil||day+'T12:00','datetime-local','required')),...actionMaker(f=>({type:'slot.save',...(o.id?{id:o.id}:{}),...f,capacity:Number(f.capacity)}))};
 }
 export const slotLabel = sl => dateLabel(sl.date)+' '+sl.start+'–'+sl.end+' · '+sl.place;
 export function bookForm(s,studentId,slotId,booking) {

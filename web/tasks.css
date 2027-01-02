@@ -37,7 +37,39 @@
 .tk .wb-photos img{max-width:100%}
 @media(max-width:759px){.st-app:has(.tk-foot) .st-nav{display:none}.ct-dialog .tk-word{grid-template-columns:24px minmax(0,1fr)}.ct-dialog .tk-word .wb-judge{grid-column:2;justify-self:start;margin:0}}
 
+
+.tk .tk-part{font-size:13px;font-weight:600;margin:18px 0 6px;letter-spacing:-.01em}
+.tk-line .tk-row{gap:4px}
+.tk-line .tk-q{width:auto;min-width:38px;height:40px;padding:0 10px}
+.tk-line>b{line-height:40px!important}
+.tk-hard>summary{cursor:pointer;list-style:none;margin:0}
+.tk-hard>summary::-webkit-details-marker{display:none}
+.tk-hard>summary::after{content:'';margin-left:auto;width:8px;height:8px;border:solid var(--wb-soft);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none}
+.tk-hard[open]>summary::after{transform:rotate(225deg)}
+.tk-hard>summary small{display:block;font-size:13px;font-weight:400;color:var(--wb-soft);letter-spacing:-.01em;margin-top:2px}
+.tk-day>summary{cursor:pointer;display:flex;align-items:baseline;gap:8px;padding:8px 2px;font-size:15px}
+.tk-day>summary b{font-weight:600}
+.tk-day>summary small{font-size:12px;color:var(--wb-soft)}
+.tk-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;padding-bottom:6px}
+.tk-time{position:relative;display:grid;justify-items:center;gap:1px;padding:10px 4px;border-radius:16px;background:var(--wb-tile);cursor:pointer}
+.tk-time input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:inherit}
+.tk-time strong{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+.tk-time small{font-size:11px;color:var(--wb-soft);text-align:center}
+.tk-time:has(input:checked){background:var(--wb-ink);color:#fff}
+.tk-time:has(input:checked) small{color:#c9c9c5}
+.tk-time:has(input:focus-visible){outline:2px solid var(--wb-ink);outline-offset:2px}
+.tk-time.is-full{opacity:.45;cursor:default}
+.tk-time.is-full strong{text-decoration:line-through}
+
 /* 선생님 화면 */
+.ct-group.has-key{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr)}
+.ct-dialog .ct-part{margin:20px 0 8px;font-size:14px}
+.ct-counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px 12px}
+.ct-counts label{display:flex;align-items:center;gap:6px;font-size:13px}
+.ct-counts input{min-height:34px;padding:4px 8px;width:54px}
+.ct-dialog .ct-counts{margin:6px 0 14px}
+.ct-pdfbox{margin-top:10px!important;border:1px solid var(--ct-line,#e6e6e6);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.ct-pdfbox .ct-field{margin-bottom:6px}
 @media(min-width:760px){.ct-dialog:has(.ct-wide){width:min(860px,94vw)}}
 .ct-dialog:has(.ct-wide) .ct-person-record{flex-wrap:wrap}
 .ct-marks{flex-basis:100%;margin:2px 0 0 42px;font-size:12px;color:var(--ct-muted);line-height:1.6;overflow-wrap:anywhere}

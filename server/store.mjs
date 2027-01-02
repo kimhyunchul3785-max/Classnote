@@ -1,5 +1,5 @@
 import { emptyState, projectState, applyAction, openWorkbook } from '../lib/domain.mjs';
-import { openExtras, openTask } from '../lib/tasks.mjs';
+import { openTask } from '../lib/tasks.mjs';
 import { workbookStats } from '../lib/workbook-stats.mjs';
 import { library } from './workbooks/index.mjs';
 
@@ -33,10 +33,6 @@ export async function workbook(db, actor, body, env = {}) {
 export async function task(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
   return {version,photo:Boolean(photoKey(env)),...openTask(state,actor,body)};
-}
-/** 선생님용: 미리 넣어 둔 추가문항을 학생별로 고른 인쇄 내용. */
-export async function extras(db, actor, body) {
-  return {sheets:openExtras((await snapshot(db)).state,actor,body,library)};
 }
 /** 선생님용 워크북 결과 통계. */
 export async function statistics(db, actor, body) {

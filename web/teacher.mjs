@@ -5,7 +5,7 @@ import {createChat,mountChat} from '/chat.mjs';
 import {mountWorkbookReview,printWorkbooks,printAnswerSheet} from '/workbook-view.mjs';
 import {mountWorkbookStats} from '/stats-view.mjs';
 import {createPush} from '/push.mjs';
-import {esc,nowK,today,addDays,dateLabel,phoneLabel,studentName,schoolLabel,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workLabel,recordForm,slotForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
+import {esc,nowK,today,addDays,dateLabel,phoneLabel,studentName,schoolLabel,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workLabel,recordForm,slotForm,openSlotsForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
 
 const paths={
  book:'<path d="M3 5.5c3-.6 5.7.1 9 2.2 3.3-2.1 6-2.8 9-2.2v13c-3-.6-5.7.1-9 2.2-3.3-2.1-6-2.8-9-2.2z"/><path d="M12 8v12"/>',
@@ -107,7 +107,7 @@ export function mountTeacher(root,ctx) {
     const tiles=[
       ['과제 내기','check-new','task',{}],
       ['단어시험 만들기','test-new','word',{}],
-      ['클리닉 개설','slot-new','clinic',{}],
+      ['클리닉 시간 열기','slot-new','clinic',{}],
       ['수업 등록','lesson-new','cal',{}]
     ];
     return '<nav class="ct-task-grid" aria-label="수업 관리 바로가기">'+tiles.map(([label,action,glyph,attrs])=>btn(label,action,attrs,'ct-task-tile',glyph)).join('')+'</nav>';
@@ -235,7 +235,7 @@ export function mountTeacher(root,ctx) {
   }
   function clinics(){
     const s=state(), slots=s.slots.filter(sl=>clinicFilter==='all'||(clinicFilter==='pending'?s.bookings.some(b=>b.slotId===sl.id&&b.status==='pending'):sl.date+'T'+sl.end>nowK())).slice().sort(byTime);
-    return headline('클리닉','시간대별 잔여 자리와 신청 학생을 확인하세요.',(s.bookings.some(b=>b.status==='pending')?btn('신청 모두 확정','confirm-all',{},'ct-btn','check'):'')+btn('클리닉 개설','slot-new',{},'ct-btn ct-primary','plus'))+'<section class="ct-panel">'+panelHead('클리닉 시간대','<select aria-label="시간대 필터" id="ct-slot-filter">'+[['upcoming','예정된 시간대'],['pending','확정 대기 포함'],['all','전체 시간대']].map(([k,l])=>'<option value="'+k+'" '+(clinicFilter===k?'selected':'')+'>'+l+'</option>').join('')+'</select>')+(slots.length?slots.map(sl=>{const bs=s.bookings.filter(b=>b.slotId===sl.id&&b.status!=='cancelled');return '<div class="ct-slot-row"><div class="ct-date-block"><small>'+Number(sl.date.slice(5,7))+'월</small><b>'+Number(sl.date.slice(8))+'</b></div><div class="ct-slot-content"><strong>'+esc(sl.start+' – '+sl.end)+' <small>'+esc(sl.place)+'</small></strong><div class="ct-slotpeople">'+(bs.length?bs.map(b=>'<button type="button" data-action="booking" data-id="'+esc(b.id)+'">'+esc(studentName(s,b.studentId))+' · '+esc(bookingStatus(b.status))+'</button>').join(''):'<span>신청 학생 없음</span>')+'</div></div><div class="ct-slot-tally">'+pill(sl.remaining>0?'잔여 '+sl.remaining+'석':'정원 마감',sl.remaining?'green':'neutral')+'<small>정원 '+sl.capacity+'명</small></div>'+btn('관리','slot',{id:sl.id},'ct-btn ct-small')+'</div>';}).join(''):makeEmpty('해당하는 클리닉 시간대가 없습니다.','클리닉 개설에서 날짜와 정원을 지정하세요.'))+'</section>';
+    return headline('클리닉','시간대별 잔여 자리와 신청 학생을 확인하세요.',(s.bookings.some(b=>b.status==='pending')?btn('신청 모두 확정','confirm-all',{},'ct-btn','check'):'')+btn('클리닉 시간 열기','slot-new',{},'ct-btn ct-primary','plus'))+'<section class="ct-panel">'+panelHead('클리닉 시간대','<select aria-label="시간대 필터" id="ct-slot-filter">'+[['upcoming','예정된 시간대'],['pending','확정 대기 포함'],['all','전체 시간대']].map(([k,l])=>'<option value="'+k+'" '+(clinicFilter===k?'selected':'')+'>'+l+'</option>').join('')+'</select>')+(slots.length?slots.map(sl=>{const bs=s.bookings.filter(b=>b.slotId===sl.id&&b.status!=='cancelled');return '<div class="ct-slot-row"><div class="ct-date-block"><small>'+Number(sl.date.slice(5,7))+'월</small><b>'+Number(sl.date.slice(8))+'</b></div><div class="ct-slot-content"><strong>'+esc(sl.start+' – '+sl.end)+' <small>'+esc(sl.place)+'</small></strong><div class="ct-slotpeople">'+(bs.length?bs.map(b=>'<button type="button" data-action="booking" data-id="'+esc(b.id)+'">'+esc(studentName(s,b.studentId))+' · '+esc(bookingStatus(b.status))+'</button>').join(''):'<span>신청 학생 없음</span>')+'</div></div><div class="ct-slot-tally">'+pill(sl.remaining>0?'잔여 '+sl.remaining+'석':'정원 마감',sl.remaining?'green':'neutral')+'<small>'+(sl.className?esc(sl.className)+' · ':'')+'정원 '+sl.capacity+'명</small></div>'+btn('관리','slot',{id:sl.id},'ct-btn ct-small')+'</div>';}).join(''):makeEmpty('해당하는 클리닉 시간대가 없습니다.','‘클리닉 시간 열기’에서 날짜와 시간을 정하면 한 번에 열립니다.'))+'</section>';
   }
   function messages(){
     return headline('질문함','학생이 앱에서 보낸 질문을 확인하고 답장하세요.')+'<div id="ct-chat-slot"></div>';
@@ -276,7 +276,7 @@ export function mountTeacher(root,ctx) {
     requestAnimationFrame(()=>{if(d.open){const target=el.querySelector('input:not([type=hidden]):not(:disabled),select:not(:disabled),textarea');(target || d.querySelector('button'))?.focus({preventScroll:true});}});
   }
   function showForm(conf,after){
-    openModal(conf.title,conf.body,btn('닫기','close')+'<button type="submit" class="ct-btn ct-primary">'+esc(conf.button)+'</button>',{build:conf.build,after});
+    openModal(conf.title,conf.body,btn('닫기','close')+'<button type="submit" class="ct-btn ct-primary">'+esc(conf.button)+'</button>',{build:conf.build,after});conf.mount?.(dialog.querySelector('form'));
   }
   function modalErr(message){
     if(!dialog?.open){notify(message);return;}const e=dialog.querySelector('.ct-error');e.hidden=false;e.textContent=message;e.scrollIntoView({block:'nearest'});
@@ -367,8 +367,8 @@ export function mountTeacher(root,ctx) {
   }
   function slotModal(sl){
     if(!sl)return;const s=state(),bs=s.bookings.filter(b=>b.slotId===sl.id);
-    const body='<div class="ct-modal-title">'+pill('잔여 '+sl.remaining+' / '+sl.capacity+'석','green')+'<h3>'+esc(dateLabel(sl.date)+' '+sl.start)+'</h3><p>'+esc(sl.start+'–'+sl.end+' · '+sl.place)+'</p></div><p class="ct-help">학생 변경·취소 기한 '+esc(sl.changeUntil.replace('T',' '))+'</p><h4 class="ct-subhead">신청 학생</h4>'+(bs.length?bs.map((b,i)=>'<div class="ct-person-record">'+avatar(studentName(s,b.studentId),i)+'<div><b>'+esc(studentName(s,b.studentId))+'</b><small>'+esc(bookingStatus(b.status))+'</small></div>'+btn('예약 보기','booking',{id:b.id},'ct-btn ct-small')+'</div>').join(''):makeEmpty('신청한 학생이 없습니다.'))+tools.slotButtons(sl.id);
-    openModal('클리닉 시간대',body,btn('일정 조정','slot-edit',{id:sl.id})+(bs.some(b=>b.status==='pending')?btn('이 시간 모두 확정','confirm-all',{id:sl.id},'ct-btn','check'):'')+(sl.remaining>0&&sl.date+'T'+sl.start>nowK()?btn('학생 예약','book-new',{slot:sl.id},'ct-btn ct-primary','plus'):''));
+    const body='<div class="ct-modal-title">'+pill('잔여 '+sl.remaining+' / '+sl.capacity+'석','green')+'<h3>'+esc(dateLabel(sl.date)+' '+sl.start)+'</h3><p>'+esc(sl.start+'–'+sl.end+' · '+sl.place+(sl.className?' · '+sl.className+'만 신청':''))+'</p></div><p class="ct-help">학생 변경·취소 기한 '+esc(sl.changeUntil.replace('T',' '))+'</p><h4 class="ct-subhead">신청 학생</h4>'+(bs.length?bs.map((b,i)=>'<div class="ct-person-record">'+avatar(studentName(s,b.studentId),i)+'<div><b>'+esc(studentName(s,b.studentId))+'</b><small>'+esc(bookingStatus(b.status))+'</small></div>'+btn('예약 보기','booking',{id:b.id},'ct-btn ct-small')+'</div>').join(''):makeEmpty('신청한 학생이 없습니다.'))+tools.slotButtons(sl.id);
+    openModal('클리닉 시간대',body,(sl.remaining===sl.capacity?btn('이 시간 닫기','slot-close',{id:sl.id},'ct-btn ct-danger')+btn('이 날짜 빈 시간 모두 닫기','slot-close',{id:sl.id,day:1}):'')+btn('일정 조정','slot-edit',{id:sl.id})+(bs.some(b=>b.status==='pending')?btn('이 시간 모두 확정','confirm-all',{id:sl.id},'ct-btn','check'):'')+(sl.remaining>0&&sl.date+'T'+sl.start>nowK()?btn('학생 예약','book-new',{slot:sl.id},'ct-btn ct-primary','plus'):''));
   }
   function bookingModal(b){
     if(!b)return;const sl=find('slots',b.slotId);if(!sl)return;
@@ -445,8 +445,9 @@ export function mountTeacher(root,ctx) {
     if(a==='record'){const ass=find('assignments',id);
       markSeen(state().records.filter(r=>r.fresh&&r.assignmentId===id&&r.studentId===student).map(r=>r.id));
       if(ass?.workbook){workbookModal(ass,student,ass.workbook.parentId);return;}if(ass)showForm(recordForm(state(),ass,student),d.return==='assignment'?()=>assignmentModal(find('assignments',id)):undefined);return;}
-    if(a==='slot-new'){showForm(slotForm());return;}
-    if(a==='slot-edit'){showForm(slotForm('',find('slots',id)));return;}
+    if(a==='slot-new'){showForm(openSlotsForm(state()));return;}
+    if(a==='slot-edit'){showForm(slotForm(state(),find('slots',id)));return;}
+    if(a==='slot-close'){const sl=find('slots',id),empty=state().slots.filter(x=>x.date===sl.date&&x.remaining===x.capacity).length;if(d.day)confirmAction('빈 시간 닫기',dateLabel(sl.date)+'에 신청한 학생이 없는 '+empty+'타임을 모두 닫을까요?',{type:'slot.remove',date:sl.date});else confirmAction('시간 닫기',slotLabel(sl)+'\n학생 화면에서 이 시간이 사라집니다.',{type:'slot.remove',id});return;}
     if(a==='slot'){slotModal(find('slots',id));return;}
     if(a==='book-new'){showForm(bookForm(state(),student,d.slot));return;}
     if(a==='booking'){bookingModal(find('bookings',id));return;}

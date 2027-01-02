@@ -79,10 +79,6 @@ function sheetHTML(data){
     data.book.passages.map(p=>'<article class="wp-passage"><h2>'+p.no+' <span>'+esc(p.heading)+'</span></h2>'+passageHTML(p).replace('<details class="wb-vocab">','<details class="wb-vocab" open>')+
       data.book.questions.filter(q=>passageOf(q.id)===p.no).map(q=>'<div class="wp-q"><p><b>'+(q.id.includes('-')?'Q'+q.id.split('-')[1]:q.id)+'</b> '+esc(q.prompt)+'</p>'+(q.box?'<p class="wb-box" lang="en">'+esc(q.box)+'</p>':'')+blank(q)+'</div>').join('')+'</article>').join('')+'</section>';
 }
-// 선생님이 채점할 때 보는 정답표. 학생 한 명 몫이 한 표다.
-const keyHTML=data=>'<section class="wp-sheet"><header><h1>'+esc(data.title)+' <span>정답표</span></h1><p><b>'+esc(data.studentName||'')+'</b>'+(data.book.questions.some(q=>q.draft)?' · 선생님 확인 전 초안':'')+'</p></header><table class="wp-key"><tbody>'+data.book.questions.map(q=>'<tr><th>'+questionName(q.id)+'</th><td>'+shownSolution(q)+'</td><td>'+esc(q.explain||'')+'</td></tr>').join('')+'</tbody></table></section>';
-/** 클리닉에서 나눠 줄 학생별 추가문항. sheets = check/extras 응답, key=true면 정답표를 맨 뒤에 모아 붙인다. */
-export function printExtras(sheets,name,key){printHTML(sheets.map(sheetHTML).join('')+(key?sheets.map(keyHTML).join(''):''),name);}
 /** 인쇄 창을 연다. 브라우저의 ‘PDF로 저장’으로 학생별 PDF를 만들 수 있다. sheets = workbook/open 응답 배열, 학생마다 새 쪽에서 시작한다. */
 export function printWorkbooks(sheets){
   // 추가문항은 학생마다 문항이 달라서 그 학생의 답안지를 뒤에 붙인다.

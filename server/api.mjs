@@ -1,5 +1,5 @@
 import {normalizePhone} from '../lib/domain.mjs';
-import {extras,mutate,statistics,task,view,workbook} from './store.mjs';
+import {mutate,statistics,task,view,workbook} from './store.mjs';
 import {scanSheet,sheetPhoto} from './scan.mjs';
 import {handleFile} from './files.mjs';
 import {handleWords} from './words.mjs';
@@ -119,7 +119,6 @@ async function route(req,env,ctx) {
   }
   if(api.startsWith('push/'))return json(await handlePush(db,env,auth,api,body));
   if(api==='task/open')return json(await task(db,auth.actor,body,env));
-  if(api==='check/extras')return json(await extras(db,auth.actor,body));
   if(api.startsWith('files/'))return json(await handleFile(db,auth.actor,api,body));
   if(api.startsWith('words/'))return json(await handleWords(db,env,auth,api,body,ctx));
   if(api==='workbook/open')return json(await workbook(db,auth.actor,body,env));

@@ -3,16 +3,15 @@ import {mountStudent} from './student.mjs';
 import {mountAuth} from './auth.mjs';
 import {createDemoState,DEMO_STUDENT_ID} from './demo.mjs';
 import {applyAction,applyScan,projectState,openWorkbook,kstDateTime,emptyState} from './domain.mjs';
-import {WORKBOOKS} from './workbook.mjs';
 import {workbookStats} from './workbook-stats.mjs';
 import {demoLibrary,demoReads} from './demo-workbook.mjs';
-import {addDemoTasks,demoCall,DEMO_BOOKS} from './demo-tasks.mjs';
+import {addDemoTasks,demoCall} from './demo-tasks.mjs';
 
 const host=document.getElementById('app');
 const params=new URL(location.href).searchParams;
 const requested=params.get('view');
 let stage=null, repaint=null, teardown=null, root=null, refreshBusy=false;
-const demoKey='classnote-demo-6-'+kstDateTime().slice(0,10);
+const demoKey='classnote-demo-7-'+kstDateTime().slice(0,10);
 let example;
 const demoPhotos=new Map();
 function demoState(){
@@ -92,7 +91,7 @@ async function getEnrollments(ctx){
 function mount(payload,demo,requests=[]){
   reset();
   const ctx={...payload,demo,enrollments:requests,api,embedChat:params.get('chat')==='1'&&payload.actor.role==='student',
-    embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?demo&&params.get('workbook')==='demo'?payload.state.assignments.find(a=>a.workbook?.stage==='check')?.id||'':params.get('workbook')||'':'',workbooks:demo?DEMO_BOOKS:WORKBOOKS,
+    embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?demo&&params.get('workbook')==='demo'?payload.state.assignments.find(a=>a.workbook?.stage==='check')?.id||'':params.get('workbook')||'':'',
     async openWorkbook(body){return demo?{photo:true,...structuredClone(openWorkbook(demoState(),ctx.actor,body,demoLibrary))}:api('workbook/open',body);},
     // 과제·단어시험·단어장·추가문항 파일. 저장 결과에 새 상태가 함께 오면 화면 상태도 바꾼다.
     async call(path,body){
