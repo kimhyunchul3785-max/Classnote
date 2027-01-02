@@ -100,6 +100,9 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
   - 칸 좌표(`cellBoxes`)는 `web/workbook.css`의 `.as-*` 인쇄 치수에서 계산한 값이다. **한쪽을 바꾸면 다른 쪽도 바꾸고** 인쇄 화면에서 `.as-cell` 위치와 비교한다. 문항이나 칸을 바꾸면 코드가 달라지므로 답안지를 다시 인쇄해야 한다.
   - **다시 찍기**: `inspect`가 흐림·그림자·어두움·너무 멀리 찍음을, `locateSheet`가 표시 없음·다른 답안지를 찾아 이유와 함께 다시 찍게 한다. 판정이 틀릴 수 있어 ‘그래도 보내기’를 둔다. 기준값은 가상 사진으로 정한 것이라 실제 사진이 모이면 조정한다.
   - 앱(2.5.0): ‘사진 찍기’가 문서 스캔 화면을 연다. iPhone은 `SheetScanner`(VisionKit)가 `window.cnScan`으로, Android는 `ChatScreen.openScanner`(ML Kit, Play 서비스)가 파일 선택 요청으로 웹에 사진을 넘긴다. Android에서 쓸 수 없으면 카메라 앱으로 대신한다. 웹 브라우저는 일반 카메라를 쓴다. ‘앨범에서 고르기’는 그대로다. iOS는 `NSCameraUsageDescription`이 필요하다.
+- **결과 통계·엑셀**(2027-01-02 선생님 요청): 워크북 상세의 ‘결과 통계·엑셀’에서 취약 개념, 많이 틀린 문항, 누가 무엇이라고 썼는지를 본다. 제출한 학생만 세고 선생님 정정이 반영된다. 추가문항은 받아서 제출한 학생만 분모에 넣는다. ‘같은 워크북 전체’는 다른 배정까지 합치되 한 학생의 가장 나중 제출만 센다. 규칙과 엑셀 시트 구성은 `lib/workbook-stats.mjs`, 화면은 `web/stats-view.mjs`, API는 `workbook/stats`(선생님 전용, 정답 포함). `.xlsx`는 `lib/xlsx.mjs`가 브라우저에서 만들며 전화번호는 넣지 않는다. 앱 안 화면은 파일을 저장할 수 없어 PC 웹을 안내한다.
+- **워크북 삭제**: `workbook.delete`는 본 워크북과 딸린 추가문항에 `deletedAt`을 붙여 숨긴다. 학생 화면·리포트·통계에서 바로 빠지고, 30일(`KEEP_DELETED`) 안에는 `workbook.restore`로 답안과 점수까지 되돌린다. 기간이 지나면 다음 선생님 작업 때 완전히 지운다. 과제를 세는 코드를 새로 쓰면 `deletedAt`을 확인한다(`belongsToAssignment`가 걸러 준다).
+- **새 제출 표시**: 학생이 제출하면 기록에 `fresh`가 붙고, 선생님이 그 답안을 열거나 ‘모두 확인’을 누르면 `record.seen`으로 지운다. 일반 앱 제출 과제도 같다. 운영 홈·과제·점수 목록과 메뉴 숫자에 나오고, PC 브라우저는 ‘제출 알림창 켜기’로 창이 가려져 있을 때도 알림창을 띄운다.
 - **체험 모드**: 앱의 체험 과제 목록에 ‘워크북 체험’이 있고 `/?view=student&demo=1&workbook=demo`를 연다.
 - **앱 안 인쇄**: 웹이 `window.cnApp.print(이름)`을 찾으면 앱의 인쇄 창을 연다(`WebPrinter.java`, `WebPrinter.swift`). 이때 쪽 여백은 `.is-app`이 직접 그린다. 답안지 정렬 표시의 위치가 1mm 안에 있는지 `ios/qa/print-check.py`가 CI에서 잰다.
 - 액션: `workbook.assign`·`workbook.mark`·`workbook.reopen`(선생님), `workbook.draft`·`workbook.submit`(학생).

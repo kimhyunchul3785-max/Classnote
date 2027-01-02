@@ -1,4 +1,5 @@
 import { emptyState, projectState, applyAction, openWorkbook } from '../lib/domain.mjs';
+import { workbookStats } from '../lib/workbook-stats.mjs';
 import { library } from './workbooks/index.mjs';
 
 export async function snapshot(db) {
@@ -26,6 +27,10 @@ export async function workbook(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
   // photo: 답안지 사진을 읽을 수 있게 설정된 서버인지 알려 준다.
   return {version,photo:Boolean(photoKey(env)),...openWorkbook(state,actor,body,library)};
+}
+/** 선생님용 워크북 결과 통계. */
+export async function statistics(db, actor, body) {
+  return workbookStats((await snapshot(db)).state,actor,body,library);
 }
 const invalid = (message,status) => Object.assign(new Error(message),{status});
 

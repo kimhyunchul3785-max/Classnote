@@ -1,6 +1,7 @@
 import {occurrences, nextLesson, report, belongsToAssignment} from '/domain.mjs';
 import {createChat,mountChat} from '/chat.mjs';
 import {mountWorkbookReview,printWorkbooks,printAnswerSheet} from '/workbook-view.mjs';
+import {mountWorkbookStats} from '/stats-view.mjs';
 import {esc,nowK,today,addDays,dateLabel,phoneLabel,kindLabel,studentName,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workbookForm,workLabel,recordForm,slotForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
 
 const paths={
@@ -35,11 +36,12 @@ const kDate=(d)=>dateLabel(d,false)+' ('+['일','월','화','수','목','금','�
 const localSort=(x,y)=>x.name.localeCompare(y.name,'ko');
 function timeState(o){const now=nowK(); if(o.cancelled)return ['휴강','red'];if(o.date+'T'+o.end<=now)return ['종료','neutral'];if(o.date+'T'+o.start<=now)return ['수업 중','green'];return ['예정','blue'];}
 function searchBox(id,placeholder,value=''){return '<label class="ct-search">'+icon('search',18)+'<input type="search" id="'+id+'" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(placeholder)+'" autocomplete="off"></label>';}
+const submittedLabel=iso=>{const k=new Date(Date.parse(iso)+32400000).toISOString();return (k.slice(0,10)===today()?'오늘':dateLabel(k.slice(0,10),false))+' '+k.slice(11,16);};
 function weekStart(d){const dow=new Date(d+'T00:00:00Z').getUTCDay();return addDays(d,-((dow+6)%7));}
 
 export function mountTeacher(root,ctx) {
   let route='home',studentId='',studentTab='overview',reportFilter='all',month=today().slice(0,7),studentFrom=today(),week=weekStart(today()),clinicFilter='upcoming',workFilter='',query='',drawer=false,dialog=null;
-  let toastId=0,lastFocus=null,busy=false,disposed=false;
+  let toastId=0,lastFocus=null,busy=false,disposed=false,behind=false,stats=null;
   // One Stream connection for the whole teacher session keeps the 질문함 badge current.
   const chat=createChat({api:ctx.api,demo:ctx.demo,role:'teacher',students:ctx.state.students});
   const chatView=mountChat(document.createElement('div'),chat,{role:'teacher',roster:()=>state().students,demo:ctx.demo});
@@ -51,6 +53,28 @@ export function mountTeacher(root,ctx) {
     if(chat.unread)nav.insertAdjacentHTML('beforeend','<em>'+chat.unread+'</em>');
   });
   const state=()=>ctx.state;
+  // 새 제출: 학생이 제출하면 기록에 fresh가 붙고, 선생님이 그 답안을 열면 사라진다(record.seen).
+  const freshOf=s=>s.records.filter(r=>r.fresh).map(r=>({r,a:s.assignments.find(a=>a.id===r.assignmentId)})).filter(x=>x.a).sort((x,y)=>y.r.submittedAt.localeCompare(x.r.submittedAt));
+  const stamp=x=>x.r.id+x.r.submittedAt;
+  let announced=new Set(freshOf(ctx.state).map(stamp));
+  const canPopup=()=>!ctx.demo&&'Notification' in window&&!/Android|iPhone|iPad/.test(navigator.userAgent);
+  function announce(){
+    const news=freshOf(state()).filter(x=>!announced.has(stamp(x)));
+    if(!news.length)return;
+    for(const x of news)announced.add(stamp(x));
+    const text=news.length===1?studentName(state(),news[0].r.studentId)+' 학생이 ‘'+news[0].a.title+'’을 제출했습니다.':'새 제출이 '+news.length+'건 들어왔습니다.';
+    notify(text);
+    if(document.hidden&&canPopup()&&ctx.submitPopup())try{const n=new Notification('새 제출',{body:text,tag:'cn-submit'});n.onclick=()=>{window.focus();close();goto('work');n.close();};}catch{}
+  }
+  async function markSeen(ids){
+    if(!ids.length)return;
+    try{await ctx.act({type:'record.seen',recordIds:ids});if(disposed)return;if(dialog?.open)behind=true;else render(true);}catch{}
+  }
+  function freshPanel(max){
+    const s=state(),list=freshOf(s);
+    if(!list.length)return '';
+    return '<section class="ct-panel ct-fresh">'+panelHead('새 제출 '+list.length+'건',btn('모두 확인','seen-all',{},'ct-link'))+list.slice(0,max).map(({r,a},i)=>'<div class="ct-request">'+avatar(studentName(s,r.studentId),i)+'<div class="ct-request-copy"><strong>'+esc(studentName(s,r.studentId))+'</strong><small>'+esc(a.title+' · '+submittedLabel(r.submittedAt)+(r.result?' · '+r.result.correct+' / '+r.result.total+' 정답'+(r.result.review?' · 확인할 답 '+r.result.review:''):''))+'</small></div>'+btn('답안 보기','record',{id:a.id,student:r.studentId},'ct-btn ct-small')+'</div>').join('')+(list.length>max?'<p class="ct-help">그 밖에 '+(list.length-max)+'건이 더 있습니다.'+(route==='home'?' '+btn('모두 보기','go',{page:'work'},'ct-link'):'')+'</p>':'')+'</section>';
+  }
   const find=(table,id)=>state()[table].find(x=>x.id===id);
   function fromHash(){
     const pieces=location.hash.slice(1).split('/');
@@ -103,7 +127,7 @@ export function mountTeacher(root,ctx) {
     const hero='<div class="ct-launch-grid">'+nextCard()+taskTiles()+'</div>';
     const todayPanel='<section class="ct-panel ct-today">'+panelHead('오늘 수업',btn('시간표 보기','go',{page:'schedule'},'ct-link'))+lessonRows(lc)+'</section>';
     const students='<section class="ct-panel ct-lookup">'+panelHead('학생 찾기',btn('명단 보기','go',{page:'students'},'ct-link'))+searchBox('ct-quick-search','이름 또는 휴대폰 번호')+'<div id="ct-quick-result">'+listStudents(true)+'</div></section>';
-    return masthead+enrollment+hero+'<div class="ct-dash-grid">'+todayPanel+pendingRows()+students+'</div>';
+    return masthead+enrollment+hero+freshPanel(4)+'<div class="ct-dash-grid">'+todayPanel+pendingRows()+students+'</div>';
   }
   function enrollmentBlock(){
     const requests=ctx.enrollments||[];
@@ -195,10 +219,10 @@ export function mountTeacher(root,ctx) {
   }
   function work(){
     const s=state(),rows=s.assignments.filter(a=>a.workbook?.stage!=='extra'&&(!workFilter||a.kind===workFilter)).slice().sort(sortDue);
-    return headline('과제·점수','과제별 제출 현황을 확인하고 학생의 점수를 입력하세요.',btn('워크북 배정','workbook-new',{},'ct-btn','book')+btn('과제·시험 등록','assignment-new',{},'ct-btn ct-primary','plus'))+'<section class="ct-panel">'+panelHead('과제·시험 목록','<select aria-label="종류별 보기" id="ct-kind"><option value="">모든 종류</option>'+['online','paper','exam'].map(k=>'<option value="'+k+'" '+(workFilter===k?'selected':'')+'>'+kindLabel(k)+'</option>').join('')+'</select>')+(rows.length?'<div class="ct-table-wrap"><table class="ct-table"><thead><tr><th>과제·시험명</th><th>대상</th><th>마감 (한국 시간)</th><th>수행 현황</th><th></th></tr></thead><tbody>'+rows.map(a=>{
+    return headline('과제·점수','과제별 제출 현황을 확인하고 학생의 점수를 입력하세요.',btn('워크북 배정','workbook-new',{},'ct-btn','book')+btn('과제·시험 등록','assignment-new',{},'ct-btn ct-primary','plus'))+freshPanel(20)+'<section class="ct-panel">'+panelHead('과제·시험 목록',(canPopup()?btn(ctx.submitPopup()?'제출 알림창 끄기':'제출 알림창 켜기','popup',{},'ct-link'):'')+'<select aria-label="종류별 보기" id="ct-kind"><option value="">모든 종류</option>'+['online','paper','exam'].map(k=>'<option value="'+k+'" '+(workFilter===k?'selected':'')+'>'+kindLabel(k)+'</option>').join('')+'</select>')+(rows.length?'<div class="ct-table-wrap"><table class="ct-table"><thead><tr><th>과제·시험명</th><th>대상</th><th>마감 (한국 시간)</th><th>수행 현황</th><th></th></tr></thead><tbody>'+rows.map(a=>{
       const recipients=s.students.filter(st=>belongsToAssignment(s,a,st));
-      const count=s.records.filter(r=>r.assignmentId===a.id&&r.completed).length;
-      return '<tr data-action="assignment" data-id="'+esc(a.id)+'"><td><button type="button" class="ct-name-btn" data-action="assignment" data-id="'+esc(a.id)+'"><span><b>'+esc(a.title)+'</b><small>'+workLabel(a)+'</small></span></button></td><td>'+esc(targetLabel(s,a))+'</td><td class="ct-num" data-label="마감">'+esc(a.due.replace('T',' '))+'</td><td data-label="수행">'+count+' / '+recipients.length+'명</td><td>'+icon('chevron',16)+'</td></tr>';}).join('')+'</tbody></table></div>':makeEmpty('등록된 과제·시험이 없습니다.'))+'</section>';
+      const count=s.records.filter(r=>r.assignmentId===a.id&&r.completed).length,news=s.records.filter(r=>r.fresh&&(r.assignmentId===a.id||s.assignments.some(x=>x.id===r.assignmentId&&x.workbook?.parentId===a.id))).length;
+      return '<tr data-action="assignment" data-id="'+esc(a.id)+'"><td><button type="button" class="ct-name-btn" data-action="assignment" data-id="'+esc(a.id)+'"><span><b>'+esc(a.title)+'</b><small>'+workLabel(a)+'</small></span></button></td><td>'+esc(targetLabel(s,a))+'</td><td class="ct-num" data-label="마감">'+esc(a.due.replace('T',' '))+'</td><td data-label="수행">'+count+' / '+recipients.length+'명'+(news?' '+pill('새 제출 '+news,'green'):'')+'</td><td>'+icon('chevron',16)+'</td></tr>';}).join('')+'</tbody></table></div>':makeEmpty('등록된 과제·시험이 없습니다.'))+(s.trash?.length?'<div class="ct-trash">'+btn('삭제한 워크북 '+s.trash.length+'개','trash',{},'ct-link')+'</div>':'')+'</section>';
   }
   function clinics(){
     const s=state(), slots=s.slots.filter(sl=>clinicFilter==='all'||(clinicFilter==='pending'?s.bookings.some(b=>b.slotId===sl.id&&b.status==='pending'):sl.date+'T'+sl.end>nowK())).slice().sort(byTime);
@@ -208,13 +232,15 @@ export function mountTeacher(root,ctx) {
     return headline('질문함','학생이 앱에서 보낸 질문을 확인하고 답장하세요.')+'<div id="ct-chat-slot"></div>';
   }
   function render(force=false){
+    if(!force&&dialog?.open)behind=true;
     if(disposed || (!force && (dialog?.open||busy||root.querySelector('input:focus,select:focus,textarea:focus'))))return;
+    behind=false;
     const s=state(),st=studentId?find('students',studentId):null,active=titleFor(route);
     if(route==='students'&&studentId&&!st){studentId='';}
     const main=route==='students'?(st?detail(st):roster()):route==='schedule'?sched():route==='work'?work():route==='clinics'?clinics():route==='messages'?messages():home();
-    const pending=s.bookings.filter(x=>x.status==='pending').length;
+    const pending=s.bookings.filter(x=>x.status==='pending').length,news=freshOf(s).length;
     const topDate=new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'});
-    root.innerHTML='<div class="ct-shell '+(drawer?'ct-drawer-open':'')+'"><button aria-label="메뉴 닫기" class="ct-scrim" data-action="toggle-drawer"></button><aside class="ct-sidebar"><div class="ct-identity"><div class="ct-brand-symbol">'+icon('book',24)+'</div><div><b>Classnote</b><span>차현종 영어</span></div></div><nav aria-label="선생님 메뉴">'+navigation.map(([key,i,label])=>'<button type="button" data-action="go" data-page="'+key+'" class="ct-navbtn '+(route===key?'active':'')+'" '+(route===key?'aria-current="page"':'')+'>'+icon(i,20)+'<span>'+label+'</span>'+(key==='clinics'&&pending?'<em>'+pending+'</em>':'')+(key==='messages'&&chat.unread?'<em>'+chat.unread+'</em>':'')+'</button>').join('')+'</nav><div class="ct-sidebar-foot">'+(ctx.demo?btn('실제 수업 관리','login',{},'ct-side-btn')+btn('학생 화면 체험','switch-role',{},'ct-side-text','phone'):btn('로그아웃','logout',{},'ct-side-text','logout'))+'<div class="ct-owner"><span class="ct-teacher-avatar">차</span><div><b>차현종 선생님</b><small>영어 수업 관리</small></div></div></div></aside><div class="ct-main"><header class="ct-topbar"><div class="ct-crumb">'+iconBtn('메뉴 열기','toggle-drawer',{},'menu')+icon('book',16)+'<span>차현종 영어</span><i>/</i><b>'+esc(active)+'</b></div><div class="ct-top-right">'+(ctx.demo?'<span class="ct-demo-mini">체험용</span>':'')+icon('cal',15)+'<span>'+esc(topDate)+'</span></div></header><main class="ct-content">'+main+'</main></div><div class="ct-toasts" aria-live="polite" role="status"></div></div>';
+    root.innerHTML='<div class="ct-shell '+(drawer?'ct-drawer-open':'')+'"><button aria-label="메뉴 닫기" class="ct-scrim" data-action="toggle-drawer"></button><aside class="ct-sidebar"><div class="ct-identity"><div class="ct-brand-symbol">'+icon('book',24)+'</div><div><b>Classnote</b><span>차현종 영어</span></div></div><nav aria-label="선생님 메뉴">'+navigation.map(([key,i,label])=>'<button type="button" data-action="go" data-page="'+key+'" class="ct-navbtn '+(route===key?'active':'')+'" '+(route===key?'aria-current="page"':'')+'>'+icon(i,20)+'<span>'+label+'</span>'+(key==='clinics'&&pending?'<em>'+pending+'</em>':'')+(key==='work'&&news?'<em aria-label="새 제출 '+news+'건">'+news+'</em>':'')+(key==='messages'&&chat.unread?'<em>'+chat.unread+'</em>':'')+'</button>').join('')+'</nav><div class="ct-sidebar-foot">'+(ctx.demo?btn('실제 수업 관리','login',{},'ct-side-btn')+btn('학생 화면 체험','switch-role',{},'ct-side-text','phone'):btn('로그아웃','logout',{},'ct-side-text','logout'))+'<div class="ct-owner"><span class="ct-teacher-avatar">차</span><div><b>차현종 선생님</b><small>영어 수업 관리</small></div></div></div></aside><div class="ct-main"><header class="ct-topbar"><div class="ct-crumb">'+iconBtn('메뉴 열기','toggle-drawer',{},'menu')+icon('book',16)+'<span>차현종 영어</span><i>/</i><b>'+esc(active)+'</b></div><div class="ct-top-right">'+(ctx.demo?'<span class="ct-demo-mini">체험용</span>':'')+icon('cal',15)+'<span>'+esc(topDate)+'</span></div></header><main class="ct-content">'+main+'</main></div><div class="ct-toasts" aria-live="polite" role="status"></div></div>';
     shownUnread=chat.unread;
     const slot=root.querySelector('#ct-chat-slot');if(slot){slot.replaceWith(chatView.el);chatView.refresh();}
   }
@@ -222,7 +248,8 @@ export function mountTeacher(root,ctx) {
     const el=root.querySelector('.ct-toasts');if(!el)return;clearTimeout(toastId);el.textContent=t;el.classList.add('ct-toast-on');toastId=setTimeout(()=>el.classList.remove('ct-toast-on'),3500);
   }
   function close(){
-    if(!dialog)return;const restore=lastFocus;dialog.close?.();dialog.remove();dialog=null;lastFocus=null;
+    if(!dialog)return;const restore=lastFocus;dialog.close?.();dialog.remove();dialog=null;lastFocus=null;stats=null;
+    if(behind)render(true);
     if(restore?.isConnected)restore.focus({preventScroll:true});
   }
   function openModal(title,body,footer='',form=null){
@@ -277,7 +304,31 @@ export function mountTeacher(root,ctx) {
   function assignmentModal(a){
     if(!a)return;const s=state(),sts=s.students.filter(st=>belongsToAssignment(s,a,st)).sort(localSort);
     const rows=sts.length?sts.map((st,i)=>{if(a.workbook)return '<div class="ct-person-record">'+avatar(st.name,i)+'<div><b>'+esc(st.name)+'</b><small>'+esc(workbookStatus(a,st))+'</small></div>'+btn('답안 보기','record',{id:a.id,student:st.id},'ct-btn ct-small')+'</div>';const r=s.records.find(x=>x.assignmentId===a.id&&x.studentId===st.id);return '<div class="ct-person-record">'+avatar(st.name,i)+'<div><b>'+esc(st.name)+'</b><small>'+esc(r?(r.completed?(a.kind==='exam'?'응시':'완료'):(a.kind==='exam'?'미응시':'미완료'))+' · '+(r.score==null?'미채점':r.score+'점'+(r.published?' · 공개':' · 비공개')):'기록 없음')+'</small></div>'+btn('기록 입력','record',{id:a.id,student:st.id,return:'assignment'},'ct-btn ct-small')+'</div>';}).join(''):makeEmpty('배정된 학생이 없습니다.');
-    openModal('과제·시험 상세','<div class="ct-modal-title">'+pill(workLabel(a),'green')+'<h3>'+esc(a.title)+'</h3><p>'+esc(targetLabel(s,a)+' · '+a.maxScore+'점 만점')+'</p></div><div class="ct-read-lines">'+metadata('clock',a.due.replace('T',' ')+' 마감')+'</div>'+(a.description?'<p class="ct-help">'+esc(a.description)+'</p>':'')+'<h4 class="ct-subhead">학생별 학습 기록</h4>'+rows,(a.workbook?.stage==='main'?btn('답안지 PDF','workbook-sheet',{id:a.id},'ct-btn','book')+btn('학생별 추가문항 PDF','workbook-print',{id:a.id},'ct-btn','book'):'')+btn('과제 정보 수정','assignment-edit',{id:a.id},'ct-btn','pencil'));
+    openModal('과제·시험 상세','<div class="ct-modal-title">'+pill(workLabel(a),'green')+'<h3>'+esc(a.title)+'</h3><p>'+esc(targetLabel(s,a)+' · '+a.maxScore+'점 만점')+'</p></div><div class="ct-read-lines">'+metadata('clock',a.due.replace('T',' ')+' 마감')+'</div>'+(a.description?'<p class="ct-help">'+esc(a.description)+'</p>':'')+''+(a.workbook?.stage==='main'?'<div class="ct-wb-actions">'+btn('결과 통계·엑셀','workbook-stats',{id:a.id},'ct-btn ct-primary','grid')+'</div>':'')+'<h4 class="ct-subhead">학생별 학습 기록</h4>'+rows,(a.workbook?.stage==='main'?btn('답안지 PDF','workbook-sheet',{id:a.id},'ct-btn','book')+btn('학생별 추가문항 PDF','workbook-print',{id:a.id},'ct-btn','book')+btn('삭제','workbook-delete',{id:a.id},'ct-btn ct-danger'):'')+btn('과제 정보 수정','assignment-edit',{id:a.id},'ct-btn','pencil'));
+  }
+  /** 반 전체가 많이 틀린 문항과 취약 개념. 학생을 누르면 그 학생의 채점 결과로 간다. */
+  function statsModal(a){
+    if(!a)return;
+    openModal('워크북 결과 통계','<div class="ct-modal-title"><h3>'+esc(a.title)+'</h3><p>'+esc(targetLabel(state(),a))+'</p></div><div data-stats></div>',btn('학생 목록으로','assignment',{id:a.id})+btn('엑셀로 저장','stats-save',{},'ct-btn ct-primary'));
+    stats=mountWorkbookStats(dialog.querySelector('[data-stats]'),{open:scope=>ctx.workbookStats({assignmentId:a.id,scope}),notify,
+      openStudent:(id,sid,stage)=>{
+        const extra=stage==='extra'&&state().assignments.find(x=>x.workbook?.parentId===id&&x.targetId===sid&&state().records.some(r=>r.assignmentId===x.id&&r.submittedAt));
+        dispatch({dataset:{action:'record',id:extra?extra.id:id,student:sid}});
+      }});
+  }
+  function deleteModal(a){
+    const s=state(),done=s.records.filter(r=>r.assignmentId===a.id&&r.submittedAt).length;
+    confirmAction('워크북 삭제',a.title+' · '+targetLabel(s,a)+'\n'+(done?'이미 제출한 학생이 '+done+'명 있습니다. 답안, 점수, 추가문항이 학생 화면과 리포트에서 함께 사라집니다.':'아직 제출한 학생이 없습니다. 학생 화면에서 바로 사라집니다.')+'\n30일 안에는 과제·점수 화면 아래의 ‘삭제한 워크북’에서 그대로 되돌릴 수 있습니다.',{type:'workbook.delete',assignmentId:a.id});
+  }
+  function trashModal(){
+    const s=state(),list=(s.trash||[]).slice().sort((x,y)=>y.deletedAt.localeCompare(x.deletedAt));
+    openModal('삭제한 워크북','<p class="ct-help">삭제하고 30일이 지나면 답안과 점수까지 완전히 지워집니다.</p>'+list.map(x=>'<div class="ct-person-record"><div><b>'+esc(x.title)+'</b><small>'+esc(targetLabel(s,x)+' · 제출 '+x.submitted+'명 · '+submittedLabel(x.deletedAt)+' 삭제')+'</small></div>'+btn('되돌리기','workbook-restore',{id:x.id},'ct-btn ct-small')+'</div>').join(''),btn('닫기','close'));
+  }
+  async function togglePopup(){
+    if(ctx.submitPopup()){ctx.submitPopup(false);render(true);notify('제출 알림창을 껐습니다.');return;}
+    const answer=await Notification.requestPermission();
+    if(answer==='granted'){ctx.submitPopup(true);render(true);notify('이 창을 열어 두면 다른 일을 하는 동안에도 새 제출을 알려 드립니다.');}
+    else notify('브라우저 주소창 옆의 사이트 설정에서 알림을 허용해 주세요.');
   }
   function slotModal(sl){
     if(!sl)return;const s=state(),bs=s.bookings.filter(b=>b.slotId===sl.id);
@@ -340,9 +391,18 @@ export function mountTeacher(root,ctx) {
       Promise.all(list.map(x=>ctx.openWorkbook({assignmentId:x.id,studentId:x.targetId}))).then(printWorkbooks,e=>notify(e?.message||'인쇄할 내용을 불러오지 못했습니다.'));
       return;
     }
+    if(a==='workbook-stats'){statsModal(find('assignments',id));return;}
+    if(a==='stats-save'){stats?.save();return;}
+    if(a==='workbook-delete'){const ass=find('assignments',id);if(ass)deleteModal(ass);return;}
+    if(a==='workbook-restore'){commit({type:'workbook.restore',assignmentId:id});return;}
+    if(a==='trash'){trashModal();return;}
+    if(a==='popup'){togglePopup();return;}
+    if(a==='seen-all'){markSeen(freshOf(state()).map(x=>x.r.id));return;}
     if(a==='assignment'){assignmentModal(find('assignments',id));return;}
     if(a==='assignment-edit'){const ass=find('assignments',id);showForm(assignmentForm(state(),null,ass),()=>assignmentModal(find('assignments',id)));return;}
-    if(a==='record'){const ass=find('assignments',id);if(ass?.workbook){workbookModal(ass,student,ass.workbook.parentId);return;}if(ass)showForm(recordForm(state(),ass,student),d.return==='assignment'?()=>assignmentModal(find('assignments',id)):undefined);return;}
+    if(a==='record'){const ass=find('assignments',id);
+      markSeen(state().records.filter(r=>r.fresh&&r.assignmentId===id&&r.studentId===student).map(r=>r.id));
+      if(ass?.workbook){workbookModal(ass,student,ass.workbook.parentId);return;}if(ass)showForm(recordForm(state(),ass,student),d.return==='assignment'?()=>assignmentModal(find('assignments',id)):undefined);return;}
     if(a==='slot-new'){showForm(slotForm());return;}
     if(a==='slot-edit'){showForm(slotForm('',find('slots',id)));return;}
     if(a==='slot'){slotModal(find('slots',id));return;}
@@ -361,5 +421,5 @@ export function mountTeacher(root,ctx) {
   if(typeof root.__ctUnmount==='function')root.__ctUnmount();
   root.__ctUnmount=()=>{disposed=true;offBadge();chatView.destroy();chat.close();close();clearTimeout(toastId);events.abort();window.removeEventListener('popstate',pop);};
   render(true);
-  return ()=>render(false);
+  return ()=>{render(false);announce();};
 }
