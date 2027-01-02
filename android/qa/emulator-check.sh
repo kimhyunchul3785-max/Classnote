@@ -53,9 +53,10 @@ cat > /tmp/reminders.xml <<XML
 XML
 adb push /tmp/reminders.xml /data/data/$app/shared_prefs/classnote_reminders.xml >/dev/null
 adb shell "chown $owner:$owner /data/data/$app/shared_prefs/classnote_reminders.xml; restorecon /data/data/$app/shared_prefs/classnote_reminders.xml"
-adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 3; adb shell input keyevent HOME
-adb shell am broadcast -a android.intent.action.TIME_SET -n $app/.ReminderReceiver >/dev/null; sleep 4
+# 로그인하지 않은 앱을 열면 알림 목록을 비우므로 앱은 열지 않는다. 0x20은 강제 종료된 앱에도 전달한다.
+adb shell am broadcast -f 32 -a android.intent.action.TIME_SET -n $app/.ReminderReceiver >/dev/null; sleep 4
 shown() { adb shell dumpsys notification --noredact | grep -q "android.title=String ($1)" && echo yes || echo no; }
+adb shell dumpsys alarm | grep -A3 "$app" | head -8
 expect "지난 알림을 바로 띄움" "$(shown '1시간 뒤 수업')"
 for i in $(seq 1 30); do [ "$(shown '오늘 마감 과제')" = yes ] && break; sleep 10; done
 expect "예약한 시각에 알림이 울림" "$(shown '오늘 마감 과제')"
