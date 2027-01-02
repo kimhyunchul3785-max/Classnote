@@ -1,5 +1,5 @@
 import {normalizePhone} from '../lib/domain.mjs';
-import {mutate,view,workbook} from './store.mjs';
+import {mutate,statistics,view,workbook} from './store.mjs';
 import {scanSheet,sheetPhoto} from './scan.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {handleInvite} from './invite.mjs';
@@ -106,6 +106,7 @@ async function route(req,env) {
   const auth=await getSession(req,db);
   if(api==='action')return json(await mutate(db,auth.actor,body,auth));
   if(api==='workbook/open')return json(await workbook(db,auth.actor,body,env));
+  if(api==='workbook/stats')return json(await statistics(db,auth.actor,body));
   if(api==='workbook/scan')return json(await scanSheet(db,env,auth.actor,body,auth));
   if(api==='workbook/photo')return json(await sheetPhoto(db,auth.actor,body));
   if(api==='chat/token')return json(await chatToken(db,env,auth.actor,body));

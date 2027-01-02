@@ -4,6 +4,7 @@ import {mountAuth} from './auth.mjs';
 import {createDemoState,DEMO_STUDENT_ID} from './demo.mjs';
 import {applyAction,applyScan,projectState,openWorkbook,kstDateTime,emptyState} from './domain.mjs';
 import {WORKBOOKS} from './workbook.mjs';
+import {workbookStats} from './workbook-stats.mjs';
 import {addDemoWorkbook,demoLibrary,demoReads,DEMO_WORKBOOKS} from './demo-workbook.mjs';
 
 const host=document.getElementById('app');
@@ -17,6 +18,13 @@ function demoState(){
   if(example)return example;
   try {const saved=sessionStorage.getItem(demoKey); if(saved)example=JSON.parse(saved);}catch{}
   return example??=addDemoWorkbook(createDemoState());
+}
+/** PC 브라우저의 새 제출 알림창. 값을 주면 켜고 끄고, 없으면 켜져 있는지 알려 준다. */
+function submitPopup(on){
+  try{
+    if(on!==undefined)localStorage.setItem('cn-submit-popup',on?'1':'');
+    return localStorage.getItem('cn-submit-popup')==='1'&&'Notification' in window&&Notification.permission==='granted';
+  }catch{return false;}
 }
 async function api(path,body) {
   let response;
@@ -85,6 +93,8 @@ function mount(payload,demo,requests=[]){
   const ctx={...payload,demo,enrollments:requests,api,embedChat:params.get('chat')==='1'&&payload.actor.role==='student',
     embedWorkbook:payload.actor.role==='student'&&!payload.pendingEnrollment?demo&&params.get('workbook')==='demo'?payload.state.assignments.find(a=>a.workbook)?.id||'':params.get('workbook')||'':'',workbooks:demo?DEMO_WORKBOOKS:WORKBOOKS,
     async openWorkbook(body){return demo?{photo:true,...structuredClone(openWorkbook(demoState(),ctx.actor,body,demoLibrary))}:api('workbook/open',body);},
+    async workbookStats(body){return demo?structuredClone(workbookStats(demoState(),ctx.actor,body,demoLibrary)):api('workbook/stats',body);},
+    submitPopup,
     // 체험에서는 사진을 어디에도 보내지 않고 정해 둔 예시 답을 읽은 것처럼 보여 준다.
     async scanWorkbook(body){
       if(!demo)return api('workbook/scan',body);
@@ -147,7 +157,9 @@ function mount(payload,demo,requests=[]){
 }
 async function refresh(){
   const ctx=stage;
-  if(!ctx || ctx.demo||ctx.embedChat||ctx.embedWorkbook||document.hidden||refreshBusy)return;
+  if(!ctx || ctx.demo||ctx.embedChat||ctx.embedWorkbook||refreshBusy)return;
+  // 가려진 창은 쉬게 두되, 선생님이 제출 알림창을 켰으면 계속 확인한다.
+  if(document.hidden&&!(ctx.actor.role==='teacher'&&submitPopup()))return;
   refreshBusy=true;
   try{
     if(ctx.pendingEnrollment){await checkPending(ctx,true);return;}
