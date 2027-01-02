@@ -67,6 +67,12 @@ export async function mutate(db, actor, action, auth, apply = applyAction) {
         statements.push(db.prepare('DELETE FROM '+table+' WHERE student_id=?').bind(result.id));
       }
     }
+    if (action.type==='student.remove') {
+      // 잘못 가입한 학생: 로그인과 번호를 함께 지워 같은 번호로 다시 가입할 수 있게 한다.
+      for(const table of ['class_sessions','trusted_devices','device_enrollments','class_invites','class_messages','class_message_reads','student_identity']){
+        statements.push(db.prepare('DELETE FROM '+table+' WHERE student_id=?').bind(result.id));
+      }
+    }
     try { await db.batch(statements); }
     catch(error) {
       const head = await db.prepare('SELECT rev FROM class_clock WHERE id=1').first();

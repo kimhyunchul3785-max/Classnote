@@ -42,6 +42,15 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 - 링크를 열기만 해서는 초대가 쓰이지 않는다(카카오톡 미리보기 대비). 토큰은 서버 기록에 남지 않게 `#` 뒤에 둔다.
 - 서버 `server/invite.mjs`(`auth/invites` 선생님, `auth/join` 학생), 표 `class_invites`(`0005_invites.sql`), 화면 `web/auth.mjs`·`web/teacher.mjs`, 검사 `test/invite.test.mjs`. 앱(2.7.0)은 `classnote://join/토큰`을 받는다: Android `JoinActivity`, iOS `ios/Info.plist`와 `AppModel.openInvite`.
 
+### 반 시간표 미리 등록과 학생 직접 가입 (2027-01-02 선생님 요청)
+
+- 대치/2학년(화·목 09:00–12:00, 2027-01-05부터), 최상위기숙/3학년(목 18:30–22:00, 01-07부터), 재학생전문관/1학년(금 08:30–12:00, 01-08부터)은 마이그레이션 `0007_timetable.sql`이 데이터베이스에 넣는다. 같은 요일·시간에 매주 수업이 이미 있으면 그 수업은 넣지 않는다. 장소는 반 이름 앞부분으로 채웠다.
+- 처음 쓰는 번호는 **이름, 번호, 소속 반만 고르면** 명단 등록·반 배정·로그인이 한 번에 끝난다(`auth/classes`, `auth/signup`, `server/signup.mjs`). 선생님 승인은 없다. 학교는 비워 두고 학년은 반 이름의 ‘N학년’에서 가져온다.
+- **이미 명단에 있는 번호는 가입으로 연결하지 않는다**(`ALREADY_REGISTERED`). 가입 코드나 초대 링크, 확인 문구 승인으로만 연결한다.
+- 가입 화면의 반 목록은 `signup:true`인 매주 반 수업에서 나온다. 수업 등록·수정 창의 ‘학생 가입 화면의 반 목록에 표시’로 바꾼다. 시간표 아래 ‘정규 반’에서 요일별 수업을 수정한다.
+- 직접 가입한 학생(`joinedAt`)은 명단에 7일 동안 ‘새로 가입’으로 표시한다. 잘못 가입한 학생은 학생 상세의 ‘가입 삭제’로 지운다. 과제 기록·예약·개인 수업이나 과제가 있으면 지우지 않는다.
+- 검사 `test/signup.test.mjs`. 다른 서버 검사는 빈 시간표에서 시작한다(`fixture(t,{timetable:true})`만 반이 있음).
+
 ### 정규 시간표
 
 - 반 전체 수업과 개인 수업을 구분한다. 날짜·시작·종료·장소를 저장한다. 일회성과 매주 반복을 지원하며, 반복 종료일을 둘 수 있다.
@@ -127,6 +136,7 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 | 샘플·테스트 | `lib/demo.mjs`, `test/`, `android/qa/` | 웹 체험은 브라우저 탭에, 앱 체험은 해당 기기에 저장한다. 두 체험 데이터는 각각 독립적이다. |
 | 앱 안의 선생님 화면 | `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift` | 선생님 모드 기억, 학생 보기로 바뀔 때 네이티브 복귀 |
 | 워크북·추가문항 | `lib/workbook.mjs`, `server/workbooks/`, `web/workbook-view.mjs`, `lib/domain.mjs` | 정답 비공개, 배부 규칙, 정정 시 점수·추가문항 동기화 |
+| 학생 직접 가입·반 목록 | `server/signup.mjs`, `web/auth.mjs`, `NativeAuth.java`, `AuthView.swift` | 명단에 있는 번호를 연결하지 않는지, 동시 가입 |
 | 질문 메신저 | `web/chat.mjs`, `server/chat.mjs`, `android/.../ChatScreen.java` | 학생별 대화 범위, 안 읽은 수, Stream 키 유무에 따른 전환 |
 | 답안지 사진 채점 | `lib/sheet.mjs`, `lib/photo.mjs`, `server/scan.mjs`, `web/workbook-view.mjs` | 답안지 쪽수·칸, 정답이 AI 요청에 섞이지 않는지(`test/scan.test.mjs`), 기울기·흐림 판정(`test/photo.test.mjs`), 앱의 문서 스캔 |
 | 학생용 iOS (iPhone·iPad) | `ios/` (README.md 참고) | SwiftUI, `ios/Classnote/Core`가 NativeData·NativeDemo의 Swift 판. 규칙 변경 시 `ios/qa/` 일치 검사도 돌린다. 빌드는 `.github/workflows/ios.yml`(GitHub macOS). |
@@ -166,7 +176,7 @@ TEACHER_KEY_HASH="$(node -p "require('node:crypto').createHash('sha256').update(
 
 ### 학생용 네이티브 Android
 
-- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.7.0`, `versionCode 10`이다.
+- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.9.0`, `versionCode 12`이다.
 - JDK 17 이상, Android SDK Platform 36, Build Tools 35.0.0, Gradle 8.13을 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
 - APK만 체험하려면 ZIP의 `web/Classnote-Native-2.0.0.apk`를 사용한다. 앱의 ‘학생 화면 체험하기’는 오프라인 가상 데이터로 동작한다. 실제 계정의 수업·점수·예약은 서버 연결이 필요하다.
 - **연결할 서버를 확인한다.** 기본 `NativeApi.HOST`는 현재 운영 HTTPS 도메인이다. 방금 실행한 PC 로컬 서버로 자동 연결되지 않는다. 개발 데이터로 앱·서버 연동을 시험할 때는 별도 테스트 HTTPS 호스트를 준비해 개발 빌드에서 사용한다.

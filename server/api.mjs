@@ -3,6 +3,7 @@ import {mutate,view,workbook} from './store.mjs';
 import {scanSheet,sheetPhoto} from './scan.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {handleInvite} from './invite.mjs';
+import {handleSignup} from './signup.mjs';
 import {chatToken,chatUnread,messagesList,messageSend,messageRead,messageInbox} from './chat.mjs';
 
 const DAY=86400000, SESSION='__Host-cn_session', DEVICE='__Host-cn_device';
@@ -93,6 +94,7 @@ async function route(req,env) {
   }
   if(api==='auth/student')return studentLogin(req,db,body);
   if(api==='auth/join'||api==='auth/invites')return handleInvite(req,db,api,body,{getSession,json,deny,random,digest,cookie,getCookie,startSession,limit,normalizePhone});
+  if(api==='auth/signup'||api==='auth/classes')return handleSignup(req,db,api,body,{json,deny,random,digest,cookie,getCookie,startSession,limit,normalizePhone});
   if(api.startsWith('auth/enroll')){const res=await handleEnrollment(req,db,env,api,body,{getSession,json,deny,random,digest,cookie,getCookie,startSession,limit,normalizePhone});if(res)return res;deny('페이지를 찾을 수 없습니다.',404);}
   if(api==='auth/logout'||api==='auth/forget'){
     const forget=api==='auth/forget', dev=await digest(getCookie(req,DEVICE)), token=await digest(getCookie(req,SESSION));

@@ -30,7 +30,7 @@ function appUrl(token) {
 export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRole,onPending}) {
   const isTeacher=role==='teacher';
   let phase=join&&!isTeacher?'join':'login', details={}, alive=true, generation=0, timer, busy=false, checking=false;
-  let displayPhone='', smsCode='', errorText='', keyVisible=false;
+  let displayPhone='', smsCode='', errorText='', keyVisible=false, classes=[], picked='', typedName='';
   // Forget only the local waiting screen when the user chooses another number.
   // The new application replaces its predecessor on the server.
   let suppressRestore=false;
@@ -61,6 +61,7 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
   const submit = label => '<button class="ca-primary" type="submit" data-submit data-idle="'+label+'">'+label+'</button>';
   const messages = '<p id="ca-message" class="ca-message" data-message role="alert"></p>';
   const changeNumber = '<button type="button" class="ca-textbtn" data-cmd="number">다른 번호로 시작</button>';
+  const quickJoin = '<button type="button" class="ca-textbtn" data-cmd="signup">이름과 소속 반으로 가입</button>';
   const haveCode = '<button type="button" class="ca-textbtn" data-cmd="code">가입 코드 입력</button>';
   function render(focus=false) {
     if(!alive)return;
@@ -74,10 +75,17 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
       content='<form data-form="join">'+messages+(ready?submit('바로 시작하기'):'')+'</form>'+
         (appLink?'<div class="ca-change"><a class="ca-textbtn" href="'+appLink+'">설치한 앱에서 열기</a></div>':'')+
         (ready?'<p class="ca-hint">앱이 열리지 않으면 앱에서 내 번호와 가입 코드(<b>'+escapeHtml(details.code)+'</b>)를 입력하세요.</p>':'');
+    } else if(phase==='signup') {
+      title='처음 오셨네요';
+      description='이름과 소속 반만 고르면 가입이 끝나고, 반 수업이 바로 보여요.';
+      content='<form data-form="signup"><label class="ca-label" for="ca-name">이름</label><div class="ca-field"><input id="ca-name" type="text" autocomplete="name" maxlength="40" placeholder="본인 이름" aria-describedby="ca-message" required></div>'+
+        '<span class="ca-label ca-gap">휴대폰 번호</span><div class="ca-number">'+icon('phone')+'<strong>'+escapeHtml(displayPhone)+'</strong></div>'+
+        '<fieldset class="ca-classes"><legend class="ca-label">소속 반</legend>'+classes.map(c=>'<label><input type="radio" name="className" value="'+escapeHtml(c.name)+'" required '+(c.name===picked?'checked':'')+'><span><b>'+escapeHtml(c.name)+'</b><small>'+escapeHtml(c.schedule)+'</small></span></label>').join('')+'</fieldset>'+
+        messages+submit('가입하고 시작하기')+'</form><div class="ca-change">'+haveCode+changeNumber+'</div>';
     } else if(phase==='code') {
       title='가입 코드를 입력하세요';
-      description='선생님께 받은 숫자 6자리예요. 이 기기에서 한 번만 입력하면 돼요.';
-      content='<div class="ca-number">'+icon('phone')+'<strong>'+escapeHtml(displayPhone)+'</strong></div><form data-form="code"><label class="ca-label" for="ca-invite">가입 코드</label><div class="ca-field">'+icon('key')+'<input id="ca-invite" type="text" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="숫자 6자리" aria-describedby="ca-message" required></div>'+messages+submit('시작하기')+'</form><div class="ca-change"><form data-form="enroll"><button type="submit" class="ca-textbtn">코드가 없어요</button></form>'+changeNumber+'</div>';
+      description='이미 명단에 있는 번호는 선생님께 받은 숫자 6자리로 확인해요. 이 기기에서 한 번만 입력하면 돼요.';
+      content='<div class="ca-number">'+icon('phone')+'<strong>'+escapeHtml(displayPhone)+'</strong></div><form data-form="code"><label class="ca-label" for="ca-invite">가입 코드</label><div class="ca-field">'+icon('key')+'<input id="ca-invite" type="text" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="숫자 6자리" aria-describedby="ca-message" required></div>'+messages+submit('시작하기')+'</form><div class="ca-change"><form data-form="enroll"><button type="submit" class="ca-textbtn">코드가 없어요</button></form>'+quickJoin+changeNumber+'</div>';
     } else if(phase==='pending') {
       const manual=details.method!=='sms';
       title='가입이 완료됐어요';
@@ -85,11 +93,11 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
       const until=details.expires?isoExpiry(details.expires):'';
       const phrase=manual && details.phrase?'<div class="ca-phrase"><span>기기 확인 문구</span><strong>'+escapeHtml(details.phrase)+'</strong></div>':'';
       content=phrase+'<div class="ca-wait">'+icon('clock')+'<span>확인되면 자동으로 이동합니다.'+(until?'<small>신청 유효 기한 · '+escapeHtml(until)+'</small>':'')+'</span></div>'+
-        '<form data-form="home">'+messages+submit('내 홈 열기')+'</form><div class="ca-change"><button class="ca-textbtn" type="button" data-cmd="check">연결 상태 새로고침</button>'+haveCode+changeNumber+'</div>';
+        '<form data-form="home">'+messages+submit('내 홈 열기')+'</form><div class="ca-change"><button class="ca-textbtn" type="button" data-cmd="check">연결 상태 새로고침</button>'+quickJoin+haveCode+changeNumber+'</div>';
     } else if(phase==='unlinked') {
       title='내 계정으로 접속했어요';
       description='내 홈을 바로 열 수 있어요. 선생님이 미리 등록한 수업과 과제를 보려면 기록 연결을 신청하세요.';
-      content='<div class="ca-number">'+icon('phone')+'<strong>'+escapeHtml(details.phone)+'</strong></div><form data-form="home">'+messages+submit('내 홈 열기')+'</form><div class="ca-change"><form data-form="enroll"><button type="submit" class="ca-textbtn">수업 기록 연결 신청</button></form>'+haveCode+changeNumber+'</div>';
+      content='<div class="ca-number">'+icon('phone')+'<strong>'+escapeHtml(details.phone)+'</strong></div><form data-form="home">'+messages+submit('내 홈 열기')+'</form><div class="ca-change"><form data-form="enroll"><button type="submit" class="ca-textbtn">수업 기록 연결 신청</button></form>'+quickJoin+haveCode+changeNumber+'</div>';
     } else if(phase==='sms') {
       title='휴대폰 인증'; description='문자로 받은 인증번호를 입력해 주세요.';
       content='<form data-form="verify"><label class="ca-label" for="ca-code">인증번호</label><div class="ca-field">'+icon('key')+'<input id="ca-code" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="4" maxlength="10" pattern="[0-9]{4,10}" placeholder="인증번호" required></div>'+messages+submit('인증하기')+'</form><div class="ca-change">'+changeNumber+'</div>';
@@ -98,13 +106,15 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
       content='<form data-form="teacher"><label class="ca-label" for="ca-key">선생님 접속키</label><div class="ca-field">'+icon('key')+'<input id="ca-key" type="password" name="key" aria-describedby="ca-message" autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="접속키 입력" required><button class="ca-eye" type="button" data-cmd="show" aria-label="접속키 표시" aria-pressed="false">'+icon('visible')+'</button></div>'+messages+submit('로그인')+'</form>';
     } else {
       title='학생 로그인'; description='내 휴대폰 번호로 수업 일정과 과제를 확인하세요.';
-      content='<form data-form="student"><label class="ca-label" for="ca-phone">학생 휴대폰 번호</label><div class="ca-field">'+icon('phone')+'<input id="ca-phone" name="tel" aria-describedby="ca-hint ca-message" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="22" required></div><p id="ca-hint" class="ca-hint">처음이면 선생님께 받은 가입 코드를 한 번 입력해요.</p>'+messages+submit('내 번호로 시작')+'</form>';
+      content='<form data-form="student"><label class="ca-label" for="ca-phone">학생 휴대폰 번호</label><div class="ca-field">'+icon('phone')+'<input id="ca-phone" name="tel" aria-describedby="ca-hint ca-message" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="22" required></div><p id="ca-hint" class="ca-hint">처음이면 다음 화면에서 이름과 소속 반을 골라 가입해요.</p>'+messages+submit('내 번호로 시작')+'</form>';
     }
     const tabs='<nav class="ca-roles" aria-label="로그인 유형"><button type="button" data-role="student" aria-current="'+(!isTeacher?'page':'false')+'">학생</button><button type="button" data-role="teacher" aria-current="'+(isTeacher?'page':'false')+'">선생님</button></nav>';
     root.innerHTML='<div class="ca-page" data-phase="'+phase+'"><div class="ca-frame"><header class="ca-brand"><span class="ca-brand-mark">'+icon('book')+'</span><span class="ca-brand-name" lang="en">Classnote</span><span class="ca-brand-class">차현종 영어</span></header><main class="ca-panel">'+studyCover+'<div class="ca-entry">'+tabs+'<h1 tabindex="-1">'+title+'</h1>'+help(description)+content+'<div class="ca-demo"><button type="button" data-cmd="demo">'+icon('demo')+(isTeacher?'선생님':'학생')+' 화면 체험하기</button></div></div></main></div></div>';
     const phone=root.querySelector('#ca-phone'), code=root.querySelector('#ca-code');
     if(phone)phone.value=displayPhone;
     if(code)code.value=smsCode;
+    const person=root.querySelector('#ca-name');
+    if(person)person.value=typedName;
     status(errorText);
     if(focus)root.querySelector('h1')?.focus({preventScroll:true});
   }
@@ -157,6 +167,17 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
       }
     }
   }
+  // 가입 화면에 보일 반을 불러온다. 고를 반이 없으면 예전처럼 가입 코드를 받는다.
+  async function openSignup(g) {
+    setBusy(true,'확인 중…');
+    try {
+      const list=(await api('auth/classes',{})).classes;
+      if(!active(g))return;
+      clearTimeout(timer); classes=list; phase=list.length?'signup':'code'; errorText=list.length?'':'지금 고를 수 있는 반이 없어요. 가입 코드를 입력하거나 선생님께 확인해 주세요.';
+      render(true); root.querySelector('#ca-name,#ca-invite')?.focus();
+    } catch(error) { if(active(g))status(error.message||'반 목록을 불러오지 못했습니다. 다시 시도해 주세요.'); }
+    finally { if(active(g))setBusy(false); }
+  }
   async function handleSubmit(event) {
     const form=event.target.closest('[data-form]');
     if(!form)return;
@@ -189,6 +210,12 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
       if(!/^\d{6}$/.test(code)){status('가입 코드 6자리를 입력해 주세요.');return;}
       body={phone:phoneValue(displayPhone),code};
     }
+    if(kind==='signup') {
+      typedName=form.querySelector('#ca-name').value.trim();
+      picked=form.querySelector('input[name="className"]:checked')?.value||'';
+      if(!typedName||!picked){status(typedName?'소속 반을 골라 주세요.':'이름을 입력해 주세요.');return;}
+      body={phone:phoneValue(displayPhone),name:typedName,className:picked};
+    }
     if(kind==='verify') {
       smsCode=form.querySelector('input').value.trim();
       body={code:smsCode};
@@ -202,10 +229,19 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
         } catch(error) {
           if(!active(g))return;
           if(error.status!==401 || (error.reason && error.reason!=='ENROLL_REQUIRED'))throw error;
-          phase='code'; render(true); root.querySelector('#ca-invite')?.focus();
+          await openSignup(g);
           return;
         }
         if(active(g))await accept(loginResult);
+      } else if(kind==='signup') {
+        try {
+          const result=await api('auth/signup',body);
+          if(active(g))await accept(result);
+        } catch(error) {
+          if(!active(g))return;
+          if(error.reason!=='ALREADY_REGISTERED')throw error;
+          phase='code'; errorText=error.message; render(true); root.querySelector('#ca-invite')?.focus();
+        }
       } else if(kind==='enroll') {
         const result=await api('auth/enroll',body);
         if(active(g))await accept(result);
@@ -243,6 +279,9 @@ export function mountAuth(root,{role='student',join='',api,onSuccess,onDemo,onRo
     if(button.dataset.cmd==='check'&&!busy)checkStatus(true);
     if(button.dataset.cmd==='code'&&!busy) {
       generation++; clearTimeout(timer); displayPhone=details.phone||displayPhone; phase='code'; errorText=''; render(true); root.querySelector('#ca-invite')?.focus();
+    }
+    if(button.dataset.cmd==='signup'&&!busy) {
+      const g=++generation; clearTimeout(timer); displayPhone=details.phone||displayPhone; status(''); openSignup(g);
     }
     if(button.dataset.cmd==='number') {
       generation++; clearTimeout(timer); busy=false; errorText=''; phase='login'; details={}; displayPhone=''; smsCode='';
