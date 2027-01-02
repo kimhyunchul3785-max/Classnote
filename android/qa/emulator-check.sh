@@ -61,6 +61,18 @@ expect "지난 알림을 바로 띄움" "$(shown '1시간 뒤 수업')"
 for i in $(seq 1 30); do [ "$(shown '오늘 마감 과제')" = yes ] && break; sleep 10; done
 expect "예약한 시각에 알림이 울림" "$(shown '오늘 마감 과제')"
 adb shell cmd statusbar expand-notifications; sleep 3; shot 08-notice
+# 가입 초대: 링크로 한 번, 번호와 코드로 한 번 처음부터 연결해 본다.
+read -r phone code token < <(node "$(dirname "$0")/invite-fixture.mjs" http://localhost:5173 classnote-local-test)
+fresh() { adb shell pm clear $app >/dev/null; adb shell pm grant $app android.permission.POST_NOTIFICATIONS; }
+home() { for i in 1 2 3 4 5; do dump | grep -q "내 계정" && { echo yes; return; }; sleep 2; done; echo no; }
+adb shell cmd statusbar collapse; fresh
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "classnote://join/$token" >/dev/null; sleep 5
+shot 09-invite; tap "바로 시작하기"; shot 10-invite-home
+expect "초대 링크로 바로 로그인" "$(home)"
+fresh; adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 5
+tap "010-0000-0000"; adb shell input text "$phone"; adb shell input keyevent BACK; sleep 1; tap "내 번호로 시작"; shot 11-code
+tap "숫자 6자리"; adb shell input text "$code"; sleep 4; shot 12-code-home
+expect "가입 코드로 로그인" "$(home)"
 adb logcat -d -b crash > "$out/crash.txt"
 grep -q "$app" "$out/crash.txt" && { expect "앱이 꺼지지 않음" no; grep -A12 "$app" "$out/crash.txt" | head -20; } || expect "앱이 꺼지지 않음" yes
 exit $failed

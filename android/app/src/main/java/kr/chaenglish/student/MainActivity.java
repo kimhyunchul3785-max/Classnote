@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
         else if (saved != null && saved.getBoolean("demo")) startDemo();
         else if (api.hasSession()) startLive();
         else login(api.hasEnrollment());
+        if (saved == null) openInvite(getIntent());
     }
 
     /** 알림을 누르면 해당 탭을 연다. */
@@ -114,9 +115,20 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(android.content.Intent next) {
         super.onNewIntent(next);
+        if (next.hasExtra("join")) { openInvite(next); return; }
         if (next.getStringExtra("tab") == null || demo) return;
         if (screen == Screen.HOME) tab(askedTab(next));
         else if (screen == Screen.STARTING) currentTab = askedTab(next);
+    }
+    /** 선생님이 보낸 가입 초대 링크를 앱에서 열었을 때. 이미 로그인한 학생이나 선생님 화면은 그대로 둔다. */
+    private void openInvite(android.content.Intent from) {
+        String token = from == null ? null : from.getStringExtra("join");
+        if (token == null || !token.matches("[0-9a-f]{32}")) return;
+        if (screen == Screen.TEACHER) { toast("선생님 화면을 로그아웃한 뒤 초대 링크를 열어 주세요."); return; }
+        if (!demo && !pending() && api.hasSession()) { toast("이미 로그인되어 있어요."); return; }
+        currentTab = "today";
+        login(false);
+        auth.join(token);
     }
     private void askNotifications() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 43);

@@ -2,7 +2,7 @@ name: Android app
 
 on:
   push:
-    paths: ['android/**', 'web/workbook*', '.github/workflows/android.yml']
+    paths: ['android/**', 'web/workbook*', 'server/invite.mjs', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:
@@ -63,12 +63,13 @@ jobs:
       - name: Start the local Classnote server
         run: |
           npm install --no-audit --no-fund
+          export TEACHER_KEY_HASH=$(printf %s classnote-local-test | sha256sum | cut -d' ' -f1)
           nohup npm run dev > server.log 2>&1 &
 
       # This copy only: point the app at the local server so nothing touches the live site.
       - name: Build a debug app for the local server
         run: |
-          sed -i 's/HOST = "[^"]*"/HOST = "localhost"/; s/new URL("https"/new URL("http"/' android/app/src/main/java/kr/chaenglish/student/NativeApi.java
+          sed -i 's/HOST = "[^"]*"/HOST = "localhost"/; s/new URL("https"/new URL("http"/; s/javax.net.ssl.HttpsURLConnection/java.net.HttpURLConnection/; s/HttpsURLConnection/HttpURLConnection/g' android/app/src/main/java/kr/chaenglish/student/NativeApi.java
           sed -i 's#"https://" + NativeApi#"http://" + NativeApi#; s/"https".equals(target/"http".equals(target/' android/app/src/main/java/kr/chaenglish/student/{ChatScreen,TeacherScreen}.java
           sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           cd android && gradle --console=plain assembleDebug

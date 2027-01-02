@@ -11,7 +11,7 @@ function phrase() {
 const enrollmentRoutes = new Set(['auth/enroll','auth/enroll-status','auth/enroll-verify','auth/enroll-list','auth/enroll-approve','auth/enroll-deny']);
 const e164 = phone => '+82' + phone.slice(1);
 const smsEnabled = env => Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_VERIFY_SERVICE_SID);
-const requestProjection = (r,status) => ({status,method:r.method,phrase:r.method==='teacher' ? r.phrase : '',expires:new Date(r.expires).toISOString()});
+const requestProjection = (r,status) => ({status,phone:r.phone,method:r.method,phrase:r.method==='teacher' ? r.phrase : '',expires:new Date(r.expires).toISOString()});
 
 async function verifyProvider(env,path,data) {
   const orig = 'https://verify.twilio.com/v2/Services/' + encodeURIComponent(env.TWILIO_VERIFY_SERVICE_SID) + '/';

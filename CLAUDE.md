@@ -34,6 +34,14 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 - 처음 쓰는 기기에서는 앱에 뜬 확인 문구를 선생님이 학생 본인과 대조한 후 승인한다. Twilio Verify가 설정된 환경은 문자 인증을 지원한다. 확인된 기기는 이후 번호만 입력해 로그인할 수 있다. 일반 로그아웃은 기기 신뢰를 유지하고, ‘이 기기 연결 해제’와 학생 번호 변경은 기존 접근 권한을 해제한다.
 - 학생 화면과 API에는 본인의 기록과 배정 내용만 내려간다. 클리닉 빈자리 수는 보여 주며 다른 학생의 신청자 명단과 점수는 선생님 화면에서만 볼 수 있다.
 
+### 가입 초대 (2027-01-02 선생님 요청: 학생 가입을 매우 쉽게)
+
+- 선생님이 학생을 등록하면 ‘가입 초대’ 창이 바로 열린다. 명단의 ‘가입 초대’에는 아직 연결하지 않은 학생 전원의 코드가 모여 있다. ‘초대 문구 복사’를 카카오톡이나 문자로 보낸다.
+- 학생은 링크(`/?view=student#join=토큰`)에서 ‘바로 시작하기’를 한 번 누르거나, 앱·웹에서 번호와 가입 코드 6자리를 넣는다. 선생님의 승인은 필요 없다. 코드가 없으면 기존 확인 문구 승인으로 간다.
+- **번호만으로는 연결하지 않는다.** 초대는 학생 한 명의 것이고 14일, 기기 3대까지 쓴다. 코드는 10번 틀리면 잠기고(링크는 계속 됨) 선생님이 초대를 다시 열면 새 코드가 생긴다. 번호를 바꾸면 이전 초대도 끝난다.
+- 링크를 열기만 해서는 초대가 쓰이지 않는다(카카오톡 미리보기 대비). 토큰은 서버 기록에 남지 않게 `#` 뒤에 둔다.
+- 서버 `server/invite.mjs`(`auth/invites` 선생님, `auth/join` 학생), 표 `class_invites`(`0005_invites.sql`), 화면 `web/auth.mjs`·`web/teacher.mjs`, 검사 `test/invite.test.mjs`. 앱(2.7.0)은 `classnote://join/토큰`을 받는다: Android `JoinActivity`, iOS `ios/Info.plist`와 `AppModel.openInvite`.
+
 ### 정규 시간표
 
 - 반 전체 수업과 개인 수업을 구분한다. 날짜·시작·종료·장소를 저장한다. 일회성과 매주 반복을 지원하며, 반복 종료일을 둘 수 있다.
@@ -157,7 +165,7 @@ TEACHER_KEY_HASH="$(node -p "require('node:crypto').createHash('sha256').update(
 
 ### 학생용 네이티브 Android
 
-- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.6.0`, `versionCode 9`이다.
+- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.7.0`, `versionCode 10`이다.
 - JDK 17 이상, Android SDK Platform 36, Build Tools 35.0.0, Gradle 8.13을 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
 - APK만 체험하려면 ZIP의 `web/Classnote-Native-2.0.0.apk`를 사용한다. 앱의 ‘학생 화면 체험하기’는 오프라인 가상 데이터로 동작한다. 실제 계정의 수업·점수·예약은 서버 연결이 필요하다.
 - **연결할 서버를 확인한다.** 기본 `NativeApi.HOST`는 현재 운영 HTTPS 도메인이다. 방금 실행한 PC 로컬 서버로 자동 연결되지 않는다. 개발 데이터로 앱·서버 연동을 시험할 때는 별도 테스트 HTTPS 호스트를 준비해 개발 빌드에서 사용한다.

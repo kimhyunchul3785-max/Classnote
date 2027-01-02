@@ -42,9 +42,9 @@ function setView(role,demo){
   if(demo)url.searchParams.set('demo','1');else url.searchParams.delete('demo');
   url.hash='';history.replaceState(null,'',url);window.scrollTo(0,0);
 }
-function showAuth(role) {
+function showAuth(role,join='') {
   reset(); setView(role,false);
-  const auth=mountAuth(root,{role,api,onPending:openPending,onDemo:()=>openDemo(role),onRole:other=>showAuth(other),onSuccess:async()=>{const payload=await api('state');await openLive(payload);}});teardown=typeof auth==='function'?auth:auth?.destroy;
+  const auth=mountAuth(root,{role,join,api,onPending:openPending,onDemo:()=>openDemo(role),onRole:other=>showAuth(other),onSuccess:async()=>{const payload=await api('state');await openLive(payload);}});teardown=typeof auth==='function'?auth:auth?.destroy;
 }
 function openPending(enrollment){
   const state=emptyState();state.students.push({id:'pending',name:'학생',school:'',grade:'',className:''});
@@ -128,6 +128,10 @@ function mount(payload,demo,requests=[]){
       studentId ||= ctx.state.students.find(s=>s.phone===r?.phone)?.id;
       await api('auth/enroll-approve',{id,studentId});await getEnrollments(ctx);
     },
+    async invites(body={}){
+      if(demo)throw new Error('실제 수업 관리에서 학생을 초대할 수 있습니다.');
+      return (await api('auth/invites',body)).invites;
+    },
     async denyEnrollment(id){
       await api('auth/enroll-deny',{id});await getEnrollments(ctx);
     },
@@ -162,6 +166,9 @@ async function refresh(){
 }
 window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,8000);
 async function boot(){
+  // 선생님이 보낸 가입 초대 링크. 비밀값이 서버 기록에 남지 않도록 # 뒤에 둔다.
+  const invite=/^#join=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if(invite){showAuth('student',invite);return;}
   if(params.get('demo')==='1'){openDemo(requested==='student'?'student':'teacher',true);return;}
   let data=null;
   try{data=await api('state');}catch(e){

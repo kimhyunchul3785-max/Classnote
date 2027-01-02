@@ -17,6 +17,7 @@ struct ClassnoteApp: App {
             content
                 .environmentObject(app)
                 .tint(Palette.ink)
+                .onOpenURL { app.openInvite($0) }
         }
     }
 }
