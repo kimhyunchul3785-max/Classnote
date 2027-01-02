@@ -51,7 +51,7 @@ jobs:
           # 초대 링크(classnote://)와 생성된 앱 이름이 함께 들어 있는지
           PLIST=build/Build/Products/Debug-iphonesimulator/Classnote.app/Info.plist
           test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$PLIST")" = classnote
-          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")" = 2.10.0
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")" = 2.11.0
 
       - name: Screenshots on iPhone and iPad (demo data)
         run: |
@@ -70,7 +70,7 @@ jobs:
             xcrun simctl bootstatus "$UDID" -b
             xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
             xcrun simctl install "$UDID" "$APP"
-            for tab in today schedule tasks report clinic; do
+            for tab in today schedule tasks clinic; do
               xcrun simctl terminate "$UDID" kr.chaenglish.student || true
               xcrun simctl launch "$UDID" kr.chaenglish.student -demo -tab $tab
               sleep 5
@@ -83,8 +83,11 @@ jobs:
             if [ $kind = phone ]; then
               xcrun simctl terminate "$UDID" kr.chaenglish.student || true
               xcrun simctl launch "$UDID" kr.chaenglish.student -printcheck
-              sleep 8
-              cp "$(xcrun simctl get_app_container "$UDID" kr.chaenglish.student data)/Documents/print.pdf" print.pdf
+              # A busy runner can take much longer than usual to load the page, so wait for the file itself.
+              printed="$(xcrun simctl get_app_container "$UDID" kr.chaenglish.student data)/Documents/print.pdf"
+              for i in $(seq 1 45); do [ -s "$printed" ] && break; sleep 2; done
+              sleep 1
+              cp "$printed" print.pdf
             fi
             xcrun simctl shutdown "$UDID" || true
           done

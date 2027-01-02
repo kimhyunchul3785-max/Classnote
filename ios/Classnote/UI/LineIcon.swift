@@ -3,7 +3,7 @@ import SwiftUI
 /// The app's thin line icons, drawn from the same 24×24 paths as android Ui.LineIcon.
 struct LineIcon: View {
     enum Kind: String {
-        case today, schedule, tasks, report, clinic, user, clock, pin, book, edit, back, next, plus, close, check, ask, send
+        case today, schedule, tasks, clinic, user, clock, pin, book, edit, back, next, plus, close, check, ask, send
     }
     let kind: Kind
     var lineWidth: CGFloat = 1.7
@@ -43,7 +43,6 @@ struct LineIconShape: Shape {
         case .today: line(3, 11, 12, 3.5, 21, 11); line(5, 10, 5, 20, 10, 20, 10, 14, 14, 14, 14, 20, 19, 20, 19, 10)
         case .schedule: rrect(3.5, 5.5, 20.5, 20.5, 2); line(4, 10, 20, 10); line(8, 3, 8, 7); line(16, 3, 16, 7)
         case .tasks: rrect(5, 4, 19, 21, 2); line(9, 9, 15, 9); line(9, 13, 15, 13); line(9, 17, 13, 17)
-        case .report: line(4, 4, 4, 20, 21, 20); line(8, 16, 8, 12); line(13, 16, 13, 6); line(18, 16, 18, 9)
         case .clinic: rrect(3, 4, 21, 17, 3); line(7, 17, 7, 21, 12, 17); line(8, 10, 16, 10); line(12, 7, 12, 13)
         case .user: circle(12, 8, 3.5); arc(4, 13, 20, 25, 190, 160)
         case .clock: circle(12, 12, 8.5); line(12, 7, 12, 12, 15.5, 14)

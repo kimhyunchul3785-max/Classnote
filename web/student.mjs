@@ -1,17 +1,19 @@
-import { occurrences, report, monthly, nextLesson, kstDateTime } from '/domain.mjs';
+import { occurrences, nextLesson, kstDateTime } from '/domain.mjs';
 import { createChat, mountChat } from '/chat.mjs';
 import { mountWorkbook } from '/workbook-view.mjs';
+import { mountTask } from '/tasks-view.mjs';
+import { isTask } from '/tasks.mjs';
 
 const navItems = [
   ['today','오늘','home'],['schedule','수업 일정','calendar'],['tasks','과제','book'],
-  ['report','리포트','chart'],['clinic','클리닉','clinic']
+  ['clinic','클리닉','clinic']
 ];
 const drawings = {
   brand:'<path d="M3 5.5c3.7-.8 6.3.2 9 2.3 2.7-2.1 5.3-3.1 9-2.3v13c-3.6-.7-6.4.1-9 2-2.6-1.9-5.4-2.7-9-2zM12 8v12"/>',
   home:'<path d="m3 10 9-7 9 7v10H15v-6H9v6H3z"/>',
   calendar:'<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M7.5 3v4M16.5 3v4M4 10h16M8 14h2m3 0h2"/>',
   book:'<path d="M6 3.5h11a2 2 0 0 1 2 2V21H6a2.5 2.5 0 0 1-2.5-2.5V6A2.5 2.5 0 0 1 6 3.5ZM4 17.5h15M8 8h7m-7 3h5"/>',
-  chart:'<path d="M4 3v17h17M8 15v-3m5 3V7m5 8v-5"/>',
+  word:'<path d="M3.5 19 8.5 5l5 14M5.2 14.5h6.6"/><path d="M16 9.5h5M18.5 7v5"/>',
   clinic:'<path d="M7 3.5h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-6 4v-4a3 3 0 0 1-2-3v-8a3 3 0 0 1 3-3Z"/><path d="M8 8h8m-8 4h5"/>',
   user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M4 20a8 8 0 0 1 16 0"/>',
   time:'<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5V12l3.5 2"/>',
@@ -28,19 +30,15 @@ const isoDay = date => date.toISOString().slice(0,10);
 const atUTC = date => new Date(date+'T12:00:00Z');
 const shiftDay = (day,delta) => { const d=atUTC(day); d.setUTCDate(d.getUTCDate()+delta); return isoDay(d); };
 const weekOf = day => shiftDay(day,-((atUTC(day).getUTCDay()+6)%7));
-const shiftMonth = (month,delta) => {
-  const d=atUTC(month+'-01'); d.setUTCMonth(d.getUTCMonth()+delta); return isoDay(d).slice(0,7);
-};
 const kstNow = () => kstDateTime();
 const shortDay = day => { const d=atUTC(day); return (d.getUTCMonth()+1)+'월 '+d.getUTCDate()+'일'; };
 const longDay = day => shortDay(day)+' ('+'일월화수목금토'[atUTC(day).getUTCDay()]+')';
 const readable = dt => dt ? shortDay(dt.slice(0,10))+' '+dt.slice(11,16) : '';
 const phoneLabel = number => String(number || '').replace(/^(01\d)(\d{3,4})(\d{4})$/, '$1-$2-$3');
-const monthName = month => month.slice(0,4)+'년 '+Number(month.slice(5))+'월';
 const nfmt = value => Number(value).toLocaleString('ko-KR',{maximumFractionDigits:1});
 const absoluteDate = dt => { if (!dt) return ''; const d=new Date(dt); return Number.isNaN(+d)?dt:d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}); };
 const KINDS={online:'앱 제출',paper:'종이 과제',exam:'시험'};
-const kindOf=a=>a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):KINDS[a.kind];
+const kindOf=a=>a.workbook?.stage==='check'?'과제':a.workbook?.stage==='words'?'단어시험':a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):KINDS[a.kind];
 const statusChip = (name,tone='quiet') => '<span class="st-chip '+tone+'">'+esc(name)+'</span>';
 const action = (key,label,cls='',id='') => '<button type="button" class="st-btn '+cls+'" data-act="'+key+'" data-id="'+esc(id)+'">'+label+'</button>';
 const tinyAction = (key,label,id='') => '<button type="button" class="st-tinyaction" data-act="'+key+'" data-id="'+esc(id)+'">'+esc(label)+icon('chevron')+'</button>';
@@ -60,8 +58,7 @@ const row = ({id,key,title,sub,right='',glyph}) => '<li><button class="st-row" t
 export function mountStudent(root,ctx){
   let page='today';
   let day=kstNow().slice(0,10);
-  let month=day.slice(0,7);
-  let taskFilter='all', reportFilter='all', clinicFilter='mine';
+  let taskFilter='pending', clinicFilter='mine';
   let dialog=null, busy=false, notice='';
   let chat=null, chatView=null, unread=0, unreadAt=0, unreadTimer=null;
   let book=null;
@@ -82,7 +79,6 @@ export function mountStudent(root,ctx){
   const getTask=id=>state().assignments.find(a=>a.id===id);
   const activeBookings=()=>state().bookings.filter(b=>b.status!=='cancelled');
   const ownRecords=()=>{const byAssignment=records();return state().assignments.map(a=>({a,r:byAssignment.get(a.id)}));};
-  const reportFor=m=>report(state(),pupil().id,m);
   const slotTitle=s=>longDay(s.date)+' '+s.start+'–'+s.end;
   const slotSummary=s=>slotTitle(s)+' · '+s.place;
   const futureSlot=s=>s.date+'T'+s.start>kstNow();
@@ -92,16 +88,12 @@ export function mountStudent(root,ctx){
     const current=getBooking(exclude)?.slotId;
     return state().slots.filter(s=>futureSlot(s)&&s.remaining>0&&s.id!==current&&!active.some(b=>b.slotId===s.id)).sort(sortSlot);
   }
-  function progressMetrics(data,interactive=false){
-    const render=(key,label,value,unit)=>{
-      const shown=value===null||value===undefined?'<strong class="st-no-value">기록 없음</strong>':'<strong>'+nfmt(value)+'</strong><em>'+unit+'</em>';
-      return '<button type="button" class="st-metric" data-act="metric" data-id="'+key+'"'+(interactive?' aria-pressed="'+(key===reportFilter)+'"':'')+'><small>'+label+'</small>'+shown+'</button>';
-    };
-    return '<div class="st-metrics">'+render('scores','평균 점수',data.average,'점')+render('missing','과제 수행률',data.completionRate,'%')+'</div>';
-  }
-  function assignmentRow(a,r,withGrade=false){
+  const glyphOf=a=>a.workbook?.stage==='words'?'word':a.kind==='online'?'sheet':'pencil';
+  // 단어시험은 맞힌 개수, 과제는 표시한 문항 수를 목록에서 바로 보여 준다.
+  const outcome=(a,r)=>!r?.submittedAt&&!hasScore(r)?'':r.check?r.submission:r.result?r.result.correct+' / '+r.result.total+' 정답':hasScore(r)?scoreText(a,r):'';
+  function assignmentRow(a,r){
     const [label,tone]=taskStatus(a,r);
-    return row({id:a.id,key:'task',title:a.title,sub:kindOf(a)+' · '+readable(a.due)+(withGrade?' · '+scoreText(a,r):''),right:statusChip(label,tone),glyph:'sheet'});
+    return row({id:a.id,key:'task',title:a.title,sub:[kindOf(a),readable(a.due)+' 마감',outcome(a,r)].filter(Boolean).join(' · '),right:statusChip(label,tone),glyph:glyphOf(a)});
   }
   function enrollmentPanel(){
     const enroll=ctx.pendingEnrollment;
@@ -141,7 +133,7 @@ export function mountStudent(root,ctx){
     const date=a.due.slice(0,10);
     const [status,tone]=taskStatus(a,r);
     const dueDay=date===today?'오늘':date===shiftDay(today,1)?'내일':Number(date.slice(5,7))+'.'+Number(date.slice(-2))+'.';
-    const glyph=a.kind==='online'?'sheet':'pencil';
+    const glyph=glyphOf(a);
     return '<li><button type="button" class="st-tasktile" data-act="task" data-id="'+esc(a.id)+'" aria-label="'+esc(a.title+' · '+status+' · '+readable(a.due)+' 마감')+'">'+
       '<span class="st-tiletop">'+icon(glyph)+(tone==='late'?statusChip('미완료','late'):'')+'</span>'+
       '<span class="st-tiletext"><strong>'+esc(a.title)+'</strong><small>'+esc(dueDay+' '+a.due.slice(11,16))+'</small></span></button></li>';
@@ -151,7 +143,6 @@ export function mountStudent(root,ctx){
     const next=nextLesson(state(),pupil().id);
     const pending=ownRecords().filter(({a,r})=>a.kind!=='exam'&&!r?.completed).sort((x,y)=>x.a.due.localeCompare(y.a.due));
     const clinic=activeBookings().map(b=>({b,s:slotById(b.slotId)})).filter(x=>x.s&&futureSlot(x.s)).sort((a,b)=>sortSlot(a.s,b.s))[0];
-    const data=reportFor(today.slice(0,7));
     const lessonDetails=next?
       '<h2>'+esc(next.title)+'</h2><p class="st-herotime">'+longDay(next.date)+'<span aria-hidden="true"> · </span>'+esc(next.start)+'–'+esc(next.end)+'</p><p class="st-heroplace">'+icon('place')+esc(next.place)+'</p>':
       '<h2>예정된 수업이 없어요</h2>';
@@ -159,12 +150,10 @@ export function mountStudent(root,ctx){
       '<button type="button" class="st-herolink" data-act="viewSchedule" data-id="'+(next?esc(next.date):today)+'">수업 일정 보기'+icon('chevron')+'</button></div></section>';
     const homework='<section class="st-homework"><div class="st-cardhead"><h2>해야 할 과제 <span class="st-count">'+pending.length+'</span></h2>'+tinyAction('goto','전체 보기','tasks')+'</div>'+
       (pending.length?'<ul class="st-taskgrid">'+pending.slice(0,3).map(item=>homeworkTile(item,today)).join('')+'</ul>':'<div class="st-card">'+empty('남은 과제가 없어요.')+'</div>')+'</section>';
-    const monthly='<section class="st-home-report st-card"><div class="st-cardhead"><h2>'+Number(today.slice(5,7))+'월 리포트</h2>'+tinyAction('goto','상세 보기','report')+'</div>'+progressMetrics(data)+
-      '<p class="st-note">마감된 과제 '+data.dueCount+'개 중 '+data.completedCount+'개 완료</p></section>';
     const booking='<section class="st-home-clinic st-card"><div class="st-cardhead"><h2>내 클리닉</h2>'+tinyAction('goto','예약 관리','clinic')+'</div>'+
       (clinic?'<div class="st-clinic-summary"><span class="st-clinicicon">'+icon('clinic')+'</span><div><strong>'+slotTitle(clinic.s)+'</strong><span class="st-meta">'+esc(clinic.s.place)+' · '+(clinic.b.status==='confirmed'?'확정':'확정 대기')+'</span></div></div>':empty('예정된 클리닉이 없어요.'))+'</section>';
     return '<div class="st-title st-todaytitle"><div><h1>오늘</h1><p class="st-subtitle">'+longDay(today)+(isPendingEnrollment()?'':' · '+esc(pupil().name)+' 학생')+'</p></div></div>'+
-      enrollmentPanel()+hero+'<div class="st-homelayout"><div class="st-homeprimary">'+homework+askCard()+'</div><div class="st-homeside">'+monthly+booking+'</div></div>';
+      enrollmentPanel()+hero+'<div class="st-homelayout"><div class="st-homeprimary">'+homework+askCard()+'</div><div class="st-homeside">'+booking+'</div></div>';
   }
   function askCard(){
     if(isPendingEnrollment())return '';
@@ -184,7 +173,8 @@ export function mountStudent(root,ctx){
   // 워크북은 입력 중인 답을 지키기 위해 새 상태가 와도 화면을 다시 그리지 않는다.
   function openBook(id){
     dismiss(false);book?.destroy();notice='';page='workbook';
-    book=mountWorkbook(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,open:ctx.openWorkbook,act:ctx.act,scan:ctx.scanWorkbook,onClose:()=>navigate('tasks')});
+    if(isTask(getTask(id)))book=mountTask(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,state,call:ctx.call,act:ctx.act,reload:ctx.reload,onClose:()=>navigate('tasks')});
+    else book=mountWorkbook(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,open:ctx.openWorkbook,act:ctx.act,scan:ctx.scanWorkbook,onClose:()=>navigate('tasks')});
     repaint();window.scrollTo(0,0);
   }
   function closeBook(){book?.save();book?.destroy();book=null;}
@@ -219,71 +209,10 @@ export function mountStudent(root,ctx){
     return '<div class="st-filters">'+items.map(([value,label])=>'<button type="button" class="st-filter" data-act="'+key+'" data-id="'+value+'" aria-pressed="'+(selected===value)+'">'+esc(label)+'</button>').join('')+'</div>';
   }
   function tasks(){
-    const all=ownRecords();
-    const filtered=all.filter(({a,r})=>taskFilter==='all'||(taskFilter==='pending'&&a.kind!=='exam'&&!r?.completed)||(taskFilter==='done'&&a.kind!=='exam'&&r?.completed)||(taskFilter==='exams'&&a.kind==='exam'));
-    filtered.sort((x,y)=>(Number(!!x.r?.completed)-Number(!!y.r?.completed))||x.a.due.localeCompare(y.a.due));
-    return '<div class="st-title"><div><h1>과제</h1><p class="st-subtitle">제출할 과제와 시험 기록</p></div></div><div class="st-content">'+filterTabs('taskFilter',taskFilter,[['all','전체'],['pending','할 과제'],['done','완료'],['exams','시험']])+
-      '<section class="st-card">'+(filtered.length?'<ul class="st-cleanlist">'+filtered.map(({a,r})=>assignmentRow(a,r,true)).join('')+'</ul>':empty('표시할 과제나 시험이 없어요.'))+'</section></div>';
-  }
-  // Monthly extras: summary, 4-month trend, by kind, lessons calendar and clinic.
-  const dotDate = day => Number(day.slice(5,7))+'.'+Number(day.slice(8,10))+'.';
-  function monthHero(x){
-    const chips=[];
-    if(x.previousAverage!==null)chips.push('지난달 평균 '+nfmt(x.previousAverage)+'점');
-    chips.push(x.remaining.count?'남은 마감 '+x.remaining.count+'개':'남은 마감 없음');
-    if(x.remaining.count&&x.remaining.next)chips.push('다음 마감 '+dotDate(x.remaining.next));
-    return '<section class="st-mx-hero"><small>이번 달 한눈에</small><p>'+esc(x.summary)+'</p><div class="st-mx-chips">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></section>';
-  }
-  function trendCard(x){
-    const last=x.trend.length-1;
-    const spoken=x.trend.map(p=>Number(p.month.slice(5))+'월 '+(p.average===null?'기록 없음':nfmt(p.average)+'점')).join(', ');
-    return '<section class="st-group"><h2>점수 흐름</h2><div class="st-card st-mx-trend" role="img" aria-label="최근 4개월 평균 점수, '+esc(spoken)+'"><div class="st-mx-head"><span>최근 4개월 평균</span><span>100점 환산</span></div><div class="st-mx-bars" aria-hidden="true">'+
-      x.trend.map((p,i)=>{const none=p.average===null,h=none?8:Math.max(16,Math.round(Math.min(100,Math.max(0,p.average))*1.04));
-        return '<div class="'+(i===last?'now':i===last-1?'prev':'')+'"><b>'+(none?'—':nfmt(p.average))+'</b><i style="height:'+h+'px">'+(i===last&&!none&&h>=28?'<u></u>':'')+'</i><span>'+Number(p.month.slice(5))+'월</span></div>';}).join('')+'</div></div></section>';
-  }
-  function kindCards(x){
-    const names={online:'앱 제출 과제',paper:'종이 과제',exam:'시험'};
-    const cards=['online','paper','exam'].map(key=>{
-      const k=x.kinds[key];if(!k.total)return '';
-      const exam=key==='exam',done=exam?k.scored:k.completed,avg=k.average===null?'':'평균 '+nfmt(k.average);
-      const summary=exam?(k.due===0?'예정 '+k.total+'회':done?done+'회 · '+avg+'점':'점수 공개 전'):(k.due===0?'마감 전 '+k.total+'개':[done+' / '+k.due+' 완료',avg].filter(Boolean).join(' · '));
-      const notes=[];
-      if(exam){if(k.due>done)notes.push('점수 공개 전 '+(k.due-done)+'회');if(k.next)notes.push('다음 시험 '+readable(k.next.due)+' '+k.next.title);}
-      else{if(k.due>done)notes.push('마감 지난 미완료 '+(k.due-done)+'개');if(k.total>k.due)notes.push('남은 '+(k.total-k.due)+'개'+(k.next?' ('+readable(k.next.due)+' 마감)':''));}
-      const bar=Array.from({length:k.total},(_,i)=>'<i class="'+(i<done?'on':i<k.due?'miss':'')+'"></i>').join('');
-      return '<div class="st-card st-mx-kind"><div class="st-mx-head"><strong>'+names[key]+'</strong><span>'+esc(summary)+'</span></div><div class="st-mx-seg" aria-hidden="true">'+bar+'</div>'+(notes.length?'<p>'+esc(notes.join(' · '))+'</p>':'')+'</div>';
-    }).join('');
-    return cards?'<section class="st-group"><h2>과제 종류별</h2><div class="st-mx-stack">'+cards+'</div></section>':'';
-  }
-  function lessonMonth(x){
-    const L=x.lessons,today=kstNow().slice(0,10),dates=new Set(L.dates);
-    const first=month+'-01',days=Number(shiftDay(shiftMonth(month,1)+'-01',-1).slice(8)),lead=(atUTC(first).getUTCDay()+6)%7;
-    const cells=[];
-    for(let c=0;c<lead+days||c%7;c++){
-      const d=c-lead+1;
-      if(d<1||d>days){cells.push('<span></span>');continue;}
-      const date=month+'-'+String(d).padStart(2,'0'),has=dates.has(date),now=date===today,past=date<today;
-      cells.push('<span class="'+[has?(past||now?'held':'next'):'',now?'today':''].filter(Boolean).join(' ')+'">'+d+'</span>');
-    }
-    const detail='지난 수업 '+L.past+' · 변경 '+L.changed+' · 휴강 '+L.cancelled;
-    return '<section class="st-group"><h2>이번 달 수업</h2><button type="button" class="st-card st-mx-lessons" data-act="goto" data-id="schedule" aria-label="이번 달 수업 '+L.total+'회 · '+detail+' · 수업 일정 보기"><span class="st-mx-big"><b>'+L.total+'</b>회 · '+detail+'</span><span class="st-mx-cal" aria-hidden="true">'+
-      '월화수목금토일'.split('').map(w=>'<em>'+w+'</em>').join('')+cells.join('')+'</span><small>'+(L.total===0&&L.cancelled===0?'이달에 잡힌 수업이 없어요.':'검은 원 지난 수업 · 테두리 남은 수업')+'</small></button></section>';
-  }
-  function clinicMonth(x){
-    const C=x.clinic,chips=C.total?['신청 '+C.total+'회',C.confirmed?'확정 '+C.confirmed:'',C.pending?'대기 '+C.pending:''].filter(Boolean):['이번 달 신청 없음'];
-    const note=C.comment?'<span class="st-mx-note"><small>선생님 코멘트 · '+shortDay(C.comment.date)+' 클리닉</small>'+esc(C.comment.text)+'</span>':'<span class="st-mx-none">아직 받은 코멘트가 없어요.</span>';
-    return '<section class="st-group"><h2>클리닉</h2><button type="button" class="st-card st-mx-clinic" data-act="goto" data-id="clinic"><span class="st-mx-chips light">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</span>'+note+'</button></section>';
-  }
-  function reportPage(){
-    const data=reportFor(month), extra=monthly(state(),pupil().id,month);
-    const filtered=data.items.filter(item=>reportFilter==='all'||(reportFilter==='scores'&&item.score100!==null)||(reportFilter==='missing'&&item.assignment.kind!=='exam'&&item.duePassed&&!item.completed));
-    return '<div class="st-title"><div><h1>월간 리포트</h1><p class="st-subtitle">'+(isPendingEnrollment()?'내':esc(pupil().name)+' 학생의')+' 과제·시험 기록</p></div></div><div class="st-content"><section class="st-card"><div class="st-period"><strong>'+monthName(month)+'</strong><div class="st-range">'+periodBtn('prevMonth','이전 달','left')+periodBtn('nextMonth','다음 달','chevron')+'</div></div>'+progressMetrics(data,true)+
-      '<p class="st-note">공개 점수 '+data.items.filter(i=>i.score100!==null).length+'개를 100점 만점으로 환산 · 마감된 과제 '+data.dueCount+'개 중 '+data.completedCount+'개 완료</p></section>'+monthHero(extra)+trendCard(extra)+kindCards(extra)+
-      '<section class="st-group"><h2>과제·시험별 내역</h2><div class="st-snug">'+filterTabs('reportFilter',reportFilter,[['all','전체'],['scores','평균에 포함'],['missing','마감 후 미완료']])+'</div><div class="st-card">'+
-      (filtered.length?'<ul class="st-cleanlist">'+filtered.map(({assignment:a,record:r,score100})=>{
-        const [label,tone]=taskStatus(a,r);
-        return row({id:a.id,key:'task',title:a.title,sub:(kindOf(a)||'')+' · '+readable(a.due)+' · '+(score100===null?scoreText(a,r):nfmt(r.score)+' / '+nfmt(a.maxScore)+'점 (환산 '+nfmt(score100)+'점)'),right:statusChip(label,tone)});
-      }).join('')+'</ul>':empty(reportFilter==='missing'?'마감이 지난 미완료 과제가 없어요.':reportFilter==='scores'?'평균에 포함할 공개 점수가 없어요.':'이달에 마감되는 과제나 시험이 없어요.'))+'</div></section>'+lessonMonth(extra)+clinicMonth(extra)+'</div>';
+    const open=x=>x.a.kind!=='exam'&&!x.r?.completed,all=ownRecords(),filtered=all.filter(x=>open(x)===(taskFilter==='pending'));
+    filtered.sort((x,y)=>taskFilter==='pending'?x.a.due.localeCompare(y.a.due):y.a.due.localeCompare(x.a.due));
+    return '<div class="st-title"><div><h1>과제</h1><p class="st-subtitle">과제 제출과 단어시험</p></div></div><div class="st-content">'+filterTabs('taskFilter',taskFilter,[['pending','할 일 '+all.filter(open).length],['done','지난 과제']])+
+      '<section class="st-card">'+(filtered.length?'<ul class="st-cleanlist">'+filtered.map(({a,r})=>assignmentRow(a,r)).join('')+'</ul>':empty(taskFilter==='pending'?'남은 과제가 없어요.':'지난 과제가 없어요.'))+'</section></div>';
   }
   function bookingMarkup(b,s){
     const active=b.status!=='cancelled', past=!futureSlot(s);
@@ -330,7 +259,7 @@ export function mountStudent(root,ctx){
     }
     if(page==='workbook'&&book&&root.contains(book.el))return;
     if(ctx.embedChat){root.innerHTML='<div class="st-app st-embed"></div>';root.firstChild.append(chatView.el);chatView.refresh();return;}
-    const content={today:home,schedule,tasks,report:reportPage,clinic:clinics,chat:chatPage,workbook:()=>''}[page]();
+    const content={today:home,schedule,tasks,clinic:clinics,chat:chatPage,workbook:()=>''}[page]();
     root.innerHTML='<div class="st-app'+(page==='chat'?' st-chatpage':'')+'"><header class="st-bar"><div class="st-top"><div class="st-brand"><span class="st-emblem">'+icon('brand')+'</span><div><span class="st-wordmark">Classnote</span><small>차현종 영어</small></div></div><div class="st-who">'+(ctx.demo?'<span class="st-chip quiet">체험</span>':'')+'<strong>'+esc(pupil().name)+'</strong>'+(isPendingEnrollment()?'':'<button type="button" class="st-iconbtn st-chatbtn'+(page==='chat'?' is-on':'')+'" aria-label="선생님께 질문'+(unread?' · 새 답장 '+unread+'개':'')+'" data-act="chat">'+icon('ask')+(unread?'<i class="st-dot" aria-hidden="true"></i>':'')+'</button>')+'<button type="button" class="st-iconbtn" aria-label="내 계정" data-act="profile">'+icon('user')+'</button></div></div>'+nav+'</header><main class="st-main">'+(notice?'<div role="status" class="st-banner">'+esc(notice)+'</div>':'')+content+'</main></div>';
     if(page==='workbook'&&book)root.querySelector('.st-main').append(book.el);
     if(page==='chat'&&chatView){root.querySelector('.st-main').append(chatView.el);chatView.refresh();}
@@ -405,7 +334,6 @@ export function mountStudent(root,ctx){
     notice='';
     if(page==='chat'&&target!=='chat'){closeChat();pollUnread(true);}
     if(book)closeBook();
-    if(target==='report'&&page!==target){month=kstNow().slice(0,7);reportFilter='all';}
     page=target;
     repaint();window.scrollTo(0,0);
   }
@@ -435,16 +363,9 @@ export function mountStudent(root,ctx){
     notice='';
     if(key==='day')day=id;
     if(key==='prevWeek'||key==='nextWeek')day=shiftDay(day,key==='prevWeek'?-7:7);
-    if(key==='prevMonth'||key==='nextMonth')month=shiftMonth(month,key==='prevMonth'?-1:1);
     if(key==='taskFilter')taskFilter=id;
     if(key==='clinicFilter')clinicFilter=id;
-    if(key==='reportFilter')reportFilter=id;
-    if(key==='metric'){
-      if(page!=='report')month=kstNow().slice(0,7);
-      page='report';reportFilter=id;
-    }
     repaint();
-    if(key==='metric')root.querySelector('.st-group')?.scrollIntoView({block:'nearest'});
   }
   function selected(e){
     if(e.target.matches('.st-app [data-pick="day"]')&&/^\d{4}-\d\d-\d\d$/.test(e.target.value)){day=e.target.value;repaint();}

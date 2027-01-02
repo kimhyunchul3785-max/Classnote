@@ -2,14 +2,13 @@ import Foundation
 import SwiftUI
 
 enum Tab: String, CaseIterable, Identifiable {
-    case today, schedule, tasks, report, clinic
+    case today, schedule, tasks, clinic
     var id: String { rawValue }
     var label: String {
         switch self {
         case .today: return "오늘"
         case .schedule: return "수업 일정"
         case .tasks: return "과제"
-        case .report: return "리포트"
         case .clinic: return "클리닉"
         }
     }
@@ -18,7 +17,6 @@ enum Tab: String, CaseIterable, Identifiable {
         case .today: return .today
         case .schedule: return .schedule
         case .tasks: return .tasks
-        case .report: return .report
         case .clinic: return .clinic
         }
     }
@@ -83,8 +81,6 @@ final class AppModel: ObservableObject {
 
     // Per-screen selections that survive tab switches (like LearningScreens/WorkScreens fields).
     @Published var selectedDay = NativeData.today()
-    @Published var selectedMonth = String(NativeData.today().prefix(7))
-    @Published var reportFilter = "all"
     @Published var taskFilter = "all"
     @Published var showOpenSlots = false
 
@@ -346,11 +342,6 @@ final class AppModel: ObservableObject {
 
     func go(_ next: Tab) { sheet = nil; tab = next }
     func goDay(_ day: String) { selectedDay = day; go(.schedule) }
-    func goReport(_ month: String, _ filter: String) {
-        selectedMonth = month
-        reportFilter = ["scores", "missing"].contains(filter) ? filter : "all"
-        go(.report)
-    }
     func openTask(_ id: String) {
         guard !pending else { return }
         // 워크북과 추가문항의 풀이·채점은 학생 웹 화면을 그대로 쓴다.
@@ -360,7 +351,7 @@ final class AppModel: ObservableObject {
             workbook = WorkbookLink(id: id)
         } else { sheet = .task(id) }
     }
-    /// 체험 워크북은 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
+    /// 체험 과제는 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
     func openDemoWorkbook() { if demo { sheet = nil; workbook = WorkbookLink(id: "demo") } }
     func closeWorkbook() {
         guard workbook != nil else { return }

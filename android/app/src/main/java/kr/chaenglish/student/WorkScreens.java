@@ -69,10 +69,20 @@ final class WorkScreens {
         return "exam".equals(value(task, "kind"));
     }
 
+    /** 웹에서 여는 과제의 종류. check = 과제 제출, words = 단어시험, 나머지는 예전 워크북. */
+    static String workbookKind(JSONObject workbook) {
+        switch (workbook.optString("stage")) {
+            case "check": return "과제";
+            case "words": return "단어시험";
+            case "extra": return "추가문항";
+            default: return "워크북";
+        }
+    }
+
     private static String kindName(JSONObject task) {
         if (isExam(task)) return "시험";
         JSONObject workbook = task.optJSONObject("workbook");
-        if (workbook != null) return "extra".equals(workbook.optString("stage")) ? "추가문항" : "워크북";
+        if (workbook != null) return workbookKind(workbook);
         if ("paper".equals(value(task, "kind"))) return "종이 과제";
         return "앱 제출 과제";
     }
@@ -252,17 +262,17 @@ final class WorkScreens {
     }
 
     void tasks(LinearLayout page) {
-        a.ui.header(page, "과제", "제출할 과제와 시험 기록");
+        a.ui.header(page, "과제", "과제 제출과 단어시험");
         if (a.pending()) {
             empty(page, "본인 확인을 마치면 선생님이 배정한 과제를 볼 수 있어요.");
             return;
         }
-        filterBar(page, new String[]{"전체", "할 과제", "완료", "시험"},
-                new String[]{"all", "todo", "done", "exams"}, taskFilter,
+        filterBar(page, new String[]{"전체", "할 과제", "완료"},
+                new String[]{"all", "todo", "done"}, taskFilter,
                 key -> { taskFilter = key; a.tab("tasks"); });
-        if (a.demo && !"exams".equals(taskFilter) && !"done".equals(taskFilter)) {
-            // 체험 워크북은 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
-            listEntry(stack(page), "워크북 체험", "답을 내면 바로 채점되고 추가문항을 받아요", "", "체험", false, () -> a.openWorkbook("demo"));
+        if (a.demo && !"done".equals(taskFilter)) {
+            // 체험 과제는 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
+            listEntry(stack(page), "과제 제출 체험", "틀린 문항을 누르고 클리닉 시간을 골라 한 번에 제출해요", "", "체험", false, () -> a.openWorkbook("demo"));
             a.ui.gap(page, 8);
         }
         Map<String, JSONObject> records = studentRecords();
@@ -271,7 +281,6 @@ final class WorkScreens {
             JSONObject record = records.get(value(task, "id"));
             if ("todo".equals(taskFilter) && (isExam(task) || done(record))) continue;
             if ("done".equals(taskFilter) && (isExam(task) || !done(record))) continue;
-            if ("exams".equals(taskFilter) && !isExam(task)) continue;
             tasks.add(task);
         }
         if (tasks.isEmpty()) {
@@ -291,7 +300,7 @@ final class WorkScreens {
             String id = value(task, "id");
             JSONObject record = records.get(id);
             listEntry(card, value(task, "title"), kindName(task) + " · " + dateTime(value(task, "due")) + " 마감",
-                    "점수  " + scoreLabel(task, record), taskStatus(task, record, clock),
+                    task.optJSONObject("workbook") != null ? (record == null ? "" : record.optString("submission")) : "점수  " + scoreLabel(task, record), taskStatus(task, record, clock),
                     done(record) || scored(record), () -> openTask(id));
         }
     }

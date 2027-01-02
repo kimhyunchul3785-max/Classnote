@@ -1,4 +1,5 @@
 import { emptyState, projectState, applyAction, openWorkbook } from '../lib/domain.mjs';
+import { openTask } from '../lib/tasks.mjs';
 import { workbookStats } from '../lib/workbook-stats.mjs';
 import { library } from './workbooks/index.mjs';
 
@@ -27,6 +28,11 @@ export async function workbook(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
   // photo: 답안지 사진을 읽을 수 있게 설정된 서버인지 알려 준다.
   return {version,photo:Boolean(photoKey(env)),...openWorkbook(state,actor,body,library)};
+}
+/** 과제 제출 화면과 단어시험 결과. */
+export async function task(db, actor, body, env = {}) {
+  const {state,version} = await snapshot(db);
+  return {version,photo:Boolean(photoKey(env)),...openTask(state,actor,body)};
 }
 /** 선생님용 워크북 결과 통계. */
 export async function statistics(db, actor, body) {

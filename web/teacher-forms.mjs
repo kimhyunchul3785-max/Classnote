@@ -8,7 +8,7 @@ export const addDays = (d,n) => { const t = new Date(d+'T00:00:00Z'); t.setUTCDa
 export const dateLabel = (d,weekday = true) => new Date(d+'T00:00:00+09:00').toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',...(weekday?{weekday:'short'}:{})});
 export const phoneLabel = v => String(v || '').replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3');
 export const kindLabel = k => ({online:'앱 제출',paper:'종이 과제',exam:'시험'}[k] || '과제');
-export const workLabel = a => a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):kindLabel(a.kind);
+export const workLabel = a => a.workbook?.stage==='check'?'과제':a.workbook?.stage==='words'?'단어시험':a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):kindLabel(a.kind);
 export const studentName = (s,id) => s.students.find(x=>x.id===id)?.name || '학생';
 export const schoolLabel = s => [s.school,s.grade].filter(Boolean).join(' · ') || '학교 미입력';
 export const targetLabel = (s,o) => o.targetType==='class'? o.targetId : studentName(s,o.targetId)+' · 개인';
@@ -26,14 +26,14 @@ export const formFields = {field,input,option,select,two,area};
 export const makeEmpty=(title,description='')=>'<div class="ct-empty"><strong>'+esc(title)+'</strong>'+(description?'<p>'+esc(description)+'</p>':'')+'</div>';
 const classNames = s=>[...new Set([...s.students.map(x=>x.className),...s.lessons.filter(x=>x.targetType==='class').map(x=>x.targetId),...s.assignments.filter(x=>x.targetType==='class').map(x=>x.targetId)])].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko'));
 const classInput=(state,name,value)=>input(name,value,'text','required maxlength="80" list="ct-class-list" placeholder="예: 고2 심화반"')+'<datalist id="ct-class-list">'+classNames(state).map(x=>option(x,x,'')).join('')+'</datalist>';
-function target(state,studentId,o={}) {
+export function target(state,studentId,o={}) {
   if(o.id && o.kind) return '<div class="ct-form-context"><b>배정 대상</b><span>'+esc(targetLabel(state,o))+'</span></div>'+input('targetType',o.targetType,'hidden')+input('targetId',o.targetId,'hidden');
   const type=studentId?'student':o.targetType || 'class', id=studentId || o.targetId || '';
   if(studentId) return '<div class="ct-form-context">'+pill('개인','green')+'<b>'+esc(studentName(state,studentId))+'</b></div>'+input('targetType','student','hidden')+input('targetId',studentId,'hidden');
   const people=state.students.map(x=>[x.id,x.name+' · '+x.className+' · '+phoneLabel(x.phone)]);
   return field('대상',select('targetType',[['class','반 전체'],['student','학생 한 명']],type))+'<div data-target="class" '+(type==='class'?'':'hidden')+'>'+field('소속 반',classInput(state,'classTarget',type==='class'?id:''))+'</div><div data-target="student" '+(type==='student'?'':'hidden')+'>'+field('학생',select('studentTarget',[['','학생 선택'],...people],type==='student'?id:'','required'))+'</div>';
 }
-function convertTarget(f){ if(f.targetId) return {targetType:f.targetType,targetId:f.targetId}; return {targetType:f.targetType,targetId:f.targetType==='class'?f.classTarget:f.studentTarget}; }
+export function convertTarget(f){ if(f.targetId) return {targetType:f.targetType,targetId:f.targetId}; return {targetType:f.targetType,targetId:f.targetType==='class'?f.classTarget:f.studentTarget}; }
 export function studentForm(s,o={}) {
   return {title:o.id?'학생 정보 수정':'학생 등록',button:o.id?'변경 저장':'학생 등록',body:two(field('이름',input('name',o.name,'text','required maxlength="80" autocomplete="off"')),field('휴대폰 번호',input('phone',o.phone,'tel','required placeholder="010-0000-0000"'+(o.fixedPhone?' readonly':''))))+two(field('학교 <small>선택</small>',input('school',o.school,'text','maxlength="100"')),field('학년 <small>선택</small>',input('grade',o.grade,'text','maxlength="24" placeholder="예: 고2"')))+field('소속 반',classInput(s,'className',o.className))+field('학부모 연락처 <small>선택</small>',input('parentPhone',o.parentPhone,'tel','placeholder="010-0000-0000"')),...actionMaker(f=>({type:'student.save',...(o.id?{id:o.id}:{}),...f}))};
 }
@@ -52,16 +52,29 @@ export function changeLessonForm(o) {
 export function assignmentForm(s,studentId,o={}) {
   return {title:o.id?'과제·시험 수정':'과제·시험 등록',button:'저장',body:target(s,studentId,o)+(o.workbook?input('kind',o.kind,'hidden')+input('maxScore',o.maxScore,'hidden'):two(field('종류',select('kind',[['online','앱 제출 과제'],['paper','종이 과제'],['exam','시험']],o.kind||'online')),field('만점',input('maxScore',o.maxScore??100,'number','required min="0.01" step="any"'))))+field('제목',input('title',o.title,'text','required maxlength="150" placeholder="예: 6강 어휘 테스트"'))+field('마감 일시',input('due',o.due||addDays(today(),3)+'T23:59','datetime-local','required'))+field('안내 <small>선택</small>',area('description',o.description,'maxlength="5000"')),...actionMaker(f=>({type:'assignment.save',...(o.id?{id:o.id}:{}),...convertTarget(f),kind:f.kind,title:f.title,due:f.due,maxScore:Number(f.maxScore),description:f.description}))};
 }
-export function workbookForm(s,books,studentId) {
-  return {title:'워크북 배정',button:'워크북 배정',body:field('워크북',select('workbookId',books.map(b=>[b.id,b.title+' · '+b.total+'문항']),books[0]?.id,'required'))+target(s,studentId)+field('마감 일시',input('due',addDays(today(),7)+'T23:59','datetime-local','required'))+two(field('틀린 문항 하나에 추가문항',select('perWrong',[['1','1개까지'],['2','2개까지'],['3','3개까지']],'2')),field('추가문항 마감',select('extraDays',[['1','제출 다음 날'],['2','제출 2일 뒤'],['3','제출 3일 뒤'],['5','제출 5일 뒤'],['7','제출 7일 뒤']],'3')))+'<p class="ct-help">학생이 제출하면 바로 채점하고, 틀린 문항에 맞는 추가문항을 그 학생의 과제로 배부합니다.</p>',...actionMaker(f=>({type:'workbook.assign',workbookId:f.workbookId,...convertTarget(f),due:f.due,perWrong:Number(f.perWrong),extraDays:Number(f.extraDays)}))};
-}
 export function recordForm(state,ass,studentId) {
   const rec=state.records.find(r=>r.assignmentId===ass.id && r.studentId===studentId);
   return {title:'학습 기록 입력',button:'기록 저장',body:'<div class="ct-form-context"><b>'+esc(studentName(state,studentId))+'</b><span>'+esc(ass.title)+'</span></div>'+(rec?.submission?'<div class="ct-submission"><small>학생 제출 답안</small><p>'+esc(rec.submission)+'</p></div>':'')+field(ass.kind==='exam'?'응시 여부':'과제 수행',select('completed',[['false',ass.kind==='exam'?'미응시':'미완료'],['true',ass.kind==='exam'?'응시':'완료']],String(rec?.completed??false)))+field('점수 <small>'+esc(ass.maxScore)+'점 만점</small>',input('score',rec?.score??'','number','step="any" min="0" max="'+esc(ass.maxScore)+'" placeholder="미채점"'))+'<label class="ct-check"><input type="checkbox" name="published" '+(rec?.published?'checked':'')+'>학생에게 점수 공개</label>',...actionMaker(f=>({type:'record.save',assignmentId:ass.id,studentId,completed:f.completed==='true',score:f.score===''?null:Number(f.score),published:f.published==='on'}))};
 }
-export function slotForm(date,o={}) {
-  const day=o.date||date||addDays(today(),1);
-  return {title:o.id?'클리닉 일정 조정':'클리닉 개설',button:o.id?'변경 저장':'시간대 개설',body:field('클리닉 날짜',input('date',day,'date','required'))+two(field('시작 시간',input('start',o.start||'18:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+two(field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 상담실"')),field('정원',input('capacity',o.capacity??1,'number','required min="1" step="1"')))+field('학생 변경·취소 기한',input('changeUntil',o.changeUntil||day+'T12:00','datetime-local','required')),...actionMaker(f=>({type:'slot.save',...(o.id?{id:o.id}:{}),...f,capacity:Number(f.capacity)}))};
+const classSelect=(s,value='')=>select('className',[['','모든 반'],...[...new Set([...classNames(s),value])].filter(Boolean).map(x=>[x,x])],value);
+/** 클리닉 시간을 같은 간격으로 나눠 한꺼번에 여는 창. 처음 값은 가장 최근에 연 날의 장소·정원·반을 따른다. */
+export function openSlotsForm(s) {
+  const last=[...s.slots].sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start))[0],monday=addDays(today(),7-(new Date(today()+'T00:00:00Z').getUTCDay()+6)%7);
+  const range=(i,a,b,more)=>two(field((i===1?'첫 번째':'두 번째')+' 시작'+(more?' <small>선택</small>':''),input('start'+i,a,'time',more?'':'required')),field('끝',input('end'+i,b,'time',more?'':'required')));
+  const read=f=>[1,2].filter(i=>f['start'+i]||f['end'+i]).map(i=>({start:f['start'+i],end:f['end'+i]}));
+  return {title:'클리닉 시간 열기',button:'시간 열기',body:two(field('날짜',input('date',monday,'date','required')),field('반복',select('weeks',[['1','이 날만'],['2','매주 2주'],['4','매주 4주'],['8','매주 8주'],['12','매주 12주']],'1')))+range(1,'13:00','18:00')+range(2,'19:00','21:00',true)+
+    two(field('간격',select('step',[['15','15분'],['20','20분'],['30','30분'],['40','40분'],['60','60분']],'30')),field('시간마다 최대 인원',input('capacity',2,'number','required min="1" max="1000"')))+two(field('신청할 수 있는 반',classSelect(s,last?.className||'')),field('장소',input('place',last?.place||'','text','required maxlength="120" placeholder="예: 상담실"')))+
+    field('학생이 바꾸거나 취소할 수 있는 기한',select('change',[['noon','당일 낮 12시'],['eve','전날 밤 10시'],['start','시작할 때까지']],'noon'))+'<p class="ct-help" data-slot-count role="status"></p>',
+    mount(form){
+      const info=form.querySelector('[data-slot-count]'),minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
+      const count=()=>{const f=Object.fromEntries(new FormData(form)),n=read(f).reduce((sum,r)=>sum+(r.start&&r.end&&r.end>r.start?Math.floor((minutes(r.end)-minutes(r.start))/Number(f.step)):0),0);info.textContent=f.date?dateLabel(f.date)+'에 '+n+'타임, 최대 '+n*Number(f.capacity||0)+'명'+(f.weeks>1?' · '+f.weeks+'주 동안 같은 요일에 엽니다.':'이 신청할 수 있습니다.'):'';};
+      form.addEventListener('input',count);form.addEventListener('change',count);count();
+    },
+    build:f=>({type:'slot.open',date:f.date,weeks:Number(f.weeks),ranges:read(f),step:Number(f.step),capacity:Number(f.capacity),className:f.className,place:f.place,change:f.change})};
+}
+export function slotForm(s,o={}) {
+  const day=o.date;
+  return {title:'클리닉 일정 조정',button:'변경 저장',body:field('클리닉 날짜',input('date',day,'date','required'))+two(field('시작 시간',input('start',o.start||'18:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+two(field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 상담실"')),field('정원',input('capacity',o.capacity??1,'number','required min="1" step="1"')))+field('신청할 수 있는 반',classSelect(s,o.className))+field('학생 변경·취소 기한',input('changeUntil',o.changeUntil||day+'T12:00','datetime-local','required')),...actionMaker(f=>({type:'slot.save',...(o.id?{id:o.id}:{}),...f,capacity:Number(f.capacity)}))};
 }
 export const slotLabel = sl => dateLabel(sl.date)+' '+sl.start+'–'+sl.end+' · '+sl.place;
 export function bookForm(s,studentId,slotId,booking) {
@@ -73,7 +86,7 @@ export function bookForm(s,studentId,slotId,booking) {
 }
 export function feedbackForm(s,b,sl) {
   const linked=s.assignments.find(a=>a.id===b.followupAssignmentId);
-  return {title:'클리닉 피드백',button:'피드백 저장',body:'<div class="ct-form-context"><b>'+esc(studentName(s,b.studentId))+'</b><span>'+esc(slotLabel(sl))+'</span></div>'+field('학생에게 남길 코멘트',area('comment',b.comment,'maxlength="5000"'))+(linked?'<div class="ct-submission"><small>연결된 후속 과제</small><p>'+esc(linked.title)+'</p></div>':field('후속 과제 <small>선택</small>',input('followupTitle','','text','maxlength="150"'))+'<div data-followup hidden>'+field('과제 마감',input('followupDue',addDays(today(),3)+'T23:59','datetime-local'))+'</div>'),...actionMaker(f=>({type:'booking.feedback',bookingId:b.id,comment:f.comment,...(f.followupTitle?.trim()?{followupTitle:f.followupTitle,followupDue:f.followupDue}:{})}))};
+  return {title:'클리닉 피드백',button:'피드백 저장',body:'<div class="ct-form-context"><b>'+esc(studentName(s,b.studentId))+'</b><span>'+esc(slotLabel(sl))+'</span></div>'+field('학생에게 남길 코멘트',area('comment',b.comment,'maxlength="5000"'))+(linked?'<div class="ct-submission"><small>연결된 후속 과제</small><p>'+esc(linked.title)+'</p></div>':''),...actionMaker(f=>({type:'booking.feedback',bookingId:b.id,comment:f.comment}))};
 }
 export function adaptForm(form) {
   // 요일을 직접 고르기 전에는 시작 날짜의 요일을 따라간다.
@@ -94,7 +107,6 @@ export function adaptForm(form) {
     form.querySelectorAll('[data-weekly]').forEach(el=>{el.hidden=!repeats;el.querySelectorAll('input').forEach(i=>i.disabled=!repeats);});
     const dateLabelEl=form.querySelector('[data-date-label]'); if(dateLabelEl) dateLabelEl.textContent=repeats?'시작 날짜':'수업 날짜';
     if(days.length) refreshWeekdays();
-    const followup=form.querySelector('[data-followup]'); if(followup){followup.hidden=!form.elements.followupTitle.value.trim();form.elements.followupDue.required=!followup.hidden;}
   };
   form.addEventListener('input',refresh); refresh();
 }

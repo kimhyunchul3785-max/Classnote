@@ -187,7 +187,7 @@
   .st-title h1{font-size:34px}
   .st-subtitle{font-size:14px;margin-top:5px!important}
   .st-todaytitle .st-subtitle{font-size:13px}
-  .st-nav{position:fixed;z-index:8;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;max-width:none;border-top:1px solid #dedede;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);padding:5px max(5px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left))}
+  .st-nav{position:fixed;z-index:8;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;max-width:none;border-top:1px solid #dedede;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);padding:5px max(5px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left))}
   .st-nav button{border:0;flex-direction:column;justify-content:center;gap:3px;padding:4px 0;min-width:0;min-height:48px;font-size:12px;line-height:1.25;border-radius:9px;color:#666}
   .st-nav button .st-icon{width:20px;height:20px}
   .st-nav button[aria-current=page]{background:#eee;color:#111}
@@ -344,7 +344,7 @@
   .st-app{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
   .st-wordmark{font-size:17px}
   .st-title h1{font-size:32px}
-  .st-nav{left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));border:0;border-radius:999px;background:var(--ink);backdrop-filter:none;padding:6px;gap:0;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .st-nav{left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));border:0;border-radius:999px;background:var(--ink);backdrop-filter:none;padding:6px;gap:0;grid-template-columns:repeat(4,minmax(0,1fr))}
   .st-nav button{border-radius:999px;min-height:52px;color:#a3a39f;font-size:11px}
   .st-nav button[aria-current=page]{background:#fff;color:var(--ink)}
   .st-hero{border-radius:28px;min-height:210px}

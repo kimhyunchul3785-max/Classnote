@@ -113,7 +113,6 @@ struct HomeView: View {
                 case .today: TodayView()
                 case .schedule: ScheduleView()
                 case .tasks: TasksView()
-                case .report: ReportView()
                 case .clinic: ClinicView()
                 }
             }

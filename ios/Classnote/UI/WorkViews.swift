@@ -102,14 +102,14 @@ struct TasksView: View {
     @EnvironmentObject var app: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: "과제", subtitle: "제출할 과제와 시험 기록")
+            ScreenHeader(title: "과제", subtitle: "과제 제출과 단어시험")
             if app.pending {
                 EmptyCard(message: "본인 확인을 마치면 선생님이 배정한 과제를 볼 수 있어요.")
             } else {
-                FilterBar(options: [("all", "전체"), ("todo", "할 과제"), ("done", "완료"), ("exams", "시험")],
+                FilterBar(options: [("all", "전체"), ("todo", "할 과제"), ("done", "완료")],
                           selected: app.taskFilter) { app.taskFilter = $0 }
                 if app.demo && ["all", "todo"].contains(app.taskFilter) {
-                    ListEntry(title: "워크북 체험", secondary: "답을 내면 바로 채점되고 추가문항을 받아요", badge: "체험") { app.openDemoWorkbook() }
+                    ListEntry(title: "과제 제출 체험", secondary: "틀린 문항을 누르고 클리닉 시간을 골라 한 번에 제출해요", badge: "체험") { app.openDemoWorkbook() }
                         .padding(.bottom, 8)
                 }
                 list
@@ -125,7 +125,6 @@ struct TasksView: View {
             let record = records[task["id"].string]
             if filter == "todo" && (Work.isExam(task) || Work.done(record)) { return false }
             if filter == "done" && (Work.isExam(task) || !Work.done(record)) { return false }
-            if filter == "exams" && !Work.isExam(task) { return false }
             return true
         }) { l, r in
             let a = Work.done(records[l["id"].string]), b = Work.done(records[r["id"].string])
@@ -142,7 +141,7 @@ struct TasksView: View {
                     let id = task["id"].string, record = records[id]
                     ListEntry(title: task["title"].string,
                               secondary: Format.kind(task) + " · " + Format.dueLabel(task["due"].string) + " 마감",
-                              tertiary: "점수  " + Work.scoreLabel(task, record),
+                              tertiary: task["workbook"].isNull ? "점수  " + Work.scoreLabel(task, record) : (record?["submission"].string ?? ""),
                               badge: Work.status(task, record, clock),
                               strong: Work.done(record) || Work.scored(record)) { app.openTask(id) }
                 }
