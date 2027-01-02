@@ -80,21 +80,22 @@ const cleanList=list=>{
   if(!Array.isArray(list)||!list.length||list.length>MAX_LIST)throw fail('단어는 1개부터 '+MAX_LIST+'개까지 저장할 수 있습니다.');
   return list.map(x=>({w:String(x?.w??'').trim().slice(0,80),m:String(x?.m??'').trim().slice(0,200)})).filter(x=>x.w&&x.m);
 };
-/** 단어장: words/lists, words/list {id}, words/save {id?,title,words}, words/remove {id}, words/import {pdf|image} */
+/** 단어장: words/lists, words/list {id} → {words, parts:[{name,from,to}]}, words/save {id?,title,words}, words/remove {id}, words/import {pdf|image} */
 export async function handleWords(db,env,auth,api,body,ctx){
   if(api==='words/scan')return scanWords(db,env,auth,body,ctx);
   if(auth.actor.role!=='teacher')throw fail('선생님만 사용할 수 있습니다.',403);
   if(api==='words/lists')return {ready:Boolean(photoKey(env)),lists:(await db.prepare('SELECT id,title,json_array_length(words) AS total,updated FROM class_word_lists ORDER BY updated DESC').all()).results};
   if(api==='words/list'){
-    const row=await db.prepare('SELECT id,title,words FROM class_word_lists WHERE id=?').bind(String(body.id??'')).first();
+    const row=await db.prepare('SELECT id,title,words,parts FROM class_word_lists WHERE id=?').bind(String(body.id??'')).first();
     if(!row)throw fail('단어장을 찾을 수 없습니다.',404);
-    return {...row,words:JSON.parse(row.words)};
+    return {...row,words:JSON.parse(row.words),parts:JSON.parse(row.parts)};
   }
   if(api==='words/save'){
     const title=String(body.title??'').trim(),words=cleanList(body.words),id=String(body.id||crypto.randomUUID());
     if(!title||title.length>100)throw fail('단어장 이름을 확인해 주세요.');
     if(!words.length)throw fail('단어와 뜻을 확인해 주세요.');
-    await db.prepare('INSERT INTO class_word_lists(id,title,words,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,words=excluded.words,updated=excluded.updated').bind(id,title,JSON.stringify(words),Date.now()).run();
+    // 단어를 지우면 번호가 당겨져 단원 범위가 어긋나므로 단원 구분을 없앤다.
+    await db.prepare('INSERT INTO class_word_lists(id,title,words,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,words=excluded.words,updated=excluded.updated,parts=CASE WHEN json_array_length(excluded.words)<json_array_length(class_word_lists.words) THEN \'[]\' ELSE class_word_lists.parts END').bind(id,title,JSON.stringify(words),Date.now()).run();
     return {id,title,total:words.length};
   }
   if(api==='words/remove'){

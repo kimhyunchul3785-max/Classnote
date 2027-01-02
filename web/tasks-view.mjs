@@ -225,6 +225,6 @@ export function printWordSheets(tests,name,key=false){
   printHTML(tests.map(t=>{
     const boxes=wordBoxes(t.words.length),pages=boxes.at(-1).page,mm=n=>n.toFixed(2)+'mm';
     return Array.from({length:pages},(_,i)=>'<section class="as-page">'+sheetMarks(wordBook(t.assignmentId),i+1)+'<header><div><h1>'+esc(t.title)+' <span>'+(key?'정답지':t.words.length+'단어')+'</span></h1></div>'+(key?'':'<div class="as-name">이름 <u>'+esc(t.studentName||'')+'</u></div>')+'<strong>'+(i+1)+' / '+pages+'</strong></header>'+
-      boxes.filter(b=>b.page===i+1).map(b=>{const x=t.words[b.n-1];return '<div class="ws-row" style="left:'+mm(b.left)+';top:'+mm(b.y)+';height:'+mm(b.h)+'"><span>'+b.n+'</span><b lang="en"'+(x.w.length>22?' class="is-long"':'')+'>'+esc(x.w)+'</b></div><i class="ws-box" style="left:'+mm(b.x)+';top:'+mm(b.y)+';width:'+mm(b.w)+';height:'+mm(b.h)+'">'+(key?esc(x.m):'')+'</i>';}).join('')+'</section>').join('');
+      boxes.filter(b=>b.page===i+1).map(b=>{const x=t.words[b.n-1];return '<div class="ws-row" style="left:'+mm(b.left)+';top:'+mm(b.y)+';height:'+mm(b.h)+'"><span>'+b.n+'</span><b lang="en"'+(x.w.length>18?' class="is-long"':'')+'>'+esc(x.w)+'</b></div><i class="ws-box" style="left:'+mm(b.x)+';top:'+mm(b.y)+';width:'+mm(b.w)+';height:'+mm(b.h)+'">'+(key?esc(x.m):'')+'</i>';}).join('')+'</section>').join('');
   }).join(''),name);
 }

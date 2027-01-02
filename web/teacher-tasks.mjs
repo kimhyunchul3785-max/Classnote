@@ -316,7 +316,7 @@ export function createTasks(h){
     if(!given&&!lists)try{const r=await call('words/lists',{});lists=r.lists;ready=r.ready;}catch(e){h.notify(e.message);return;}
     if(!given&&!lists.length){h.notify('먼저 단어장을 추가해 주세요.');listForm();return;}
     let pool=given||[],picked=[];
-    h.openModal('단어시험 만들기',(given?'':field('단어장',select('list',lists.map(l=>[l.id,l.title+' · '+l.total+'단어']),listId||lists[0].id)))+
+    h.openModal('단어시험 만들기',(given?'':field('단어장',select('list',lists.map(l=>[l.id,l.title+' · '+l.total+'단어']),listId||lists[0].id))+'<div class="ct-parts" data-parts hidden></div>')+
       field('시험 이름',input('title',given?'누적 오답 단어 시험':'','text','required maxlength="150" placeholder="예: 1주차 단어시험"'))+target(state(),studentId)+
       two(field('시작 번호',input('from',1,'number','required min="1"')),field('끝 번호',input('to',1,'number','required min="1"')))+two(field('출제할 단어 수 <small>최대 '+MAX_TEST+'</small>',input('count',1,'number','required min="1" max="'+MAX_TEST+'"')),field('제출 마감',input('due',today()+'T23:59','datetime-local','required')))+
       '<label class="ct-check"><input type="checkbox" name="mix" checked>순서 섞기</label><p class="ct-help ct-space" data-preview></p>',
@@ -334,11 +334,16 @@ export function createTasks(h){
       form.querySelector('[data-preview]').textContent=picked.length?picked.length+'단어 · '+picked.slice(0,6).map(x=>x.w).join(', ')+(picked.length>6?' …':''):'범위를 확인해 주세요.';
     }
     async function load(){
-      if(!given)try{pool=(await loadWords(el.list.value)).words;}catch(e){h.modalErr(e.message);return;}
+      let parts=[];
+      if(!given)try{const list=await loadWords(el.list.value);pool=list.words;parts=list.parts||[];}catch(e){h.modalErr(e.message);return;}
       if(!form.isConnected)return;
+      const box=form.querySelector('[data-parts]');
+      if(box){box.hidden=!parts.length;box.innerHTML=parts.length?field('단원',select('part',[['','전체'],...parts.map(p=>[p.from+'-'+p.to,p.name+' · '+p.from+'–'+p.to+'번'])],'')):'';}
       el.from.value=1;el.to.value=pool.length;el.from.max=el.to.max=pool.length;el.count.value=Math.min(pool.length,given?MAX_TEST:50);pick();
     }
-    form.addEventListener('change',e=>{if(e.target===el.list)load();else if([el.from,el.to,el.count,el.mix].includes(e.target)){if(e.target!==el.count&&e.target!==el.mix)el.count.value=Math.min(Number(el.count.value),Math.max(1,Number(el.to.value)-Number(el.from.value)+1));pick();}});
+    form.addEventListener('change',e=>{if(e.target===el.list)load();
+      else if(e.target===el.part){const [from,to]=(el.part.value||'1-'+pool.length).split('-').map(Number);el.from.value=from;el.to.value=to;el.count.value=Math.min(50,to-from+1);pick();}
+      else if([el.from,el.to,el.count,el.mix].includes(e.target)){if(e.target!==el.count&&e.target!==el.mix)el.count.value=Math.min(Number(el.count.value),Math.max(1,Number(el.to.value)-Number(el.from.value)+1));pick();}});
     load();
   }
   const resultText=r=>r?.submittedAt?r.result.correct+' / '+r.result.total+(r.result.review?' · 확인할 답 '+r.result.review+'개':''):r?.started?'일부 쪽만 올림':'제출 전';

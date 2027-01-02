@@ -98,6 +98,7 @@ test('word lists are read from pasted text and meanings are graded by rule first
   assert.deepEqual(words,[{w:'abandon',m:'버리다, 포기하다'},{w:'abundant',m:'풍부한'},{w:'look after',m:'~을 돌보다'}]);assert.deepEqual(skipped,['Day 1']);
   const w={w:'abandon',m:'버리다, (계획을) 포기하다'};
   for(const good of ['버리다','포기하다','포기하다, 버리다','계획을 포기하다'])assert.equal(gradeWord(w,good),true,good);
+  assert.equal(gradeWord({w:'exert',m:'(힘·영향을) 가하다, 행사하다'},'(힘·영향을) 가하다'),true);
   assert.equal(gradeWord(w,''),false);assert.equal(gradeWord(w,'떠나다'),null);assert.equal(gradeWord(w,'버리다, 줍다'),null);
   assert.equal(gradeWord({...w,also:[sameKey('떠나다')]},'떠나다'),true);assert.equal(gradeWord({...w,not:[sameKey('버리다')]},'버리다'),false);
   for(const n of [1,12,50,51,100]){const b=wordBoxes(n);assert.equal(b.length,n);assert.equal(b.at(-1).page,wordPages(n));assert.ok(b.every(x=>x.y+x.h<=281&&x.x+x.w<=199));}
@@ -141,6 +142,9 @@ test('word lists, imports, bulk confirm and lesson removal belong to the teacher
   const r=await room(t,()=>({words:[{w:'a',m:'가'},{w:'b',m:''}]}));
   const {id}=ok(await r.teacher('/api/words/save',{title:'장',words:[{w:'a',m:'가'}]}));assert.equal(ok(await r.teacher('/api/words/lists',{})).lists[0].total,1);
   assert.deepEqual(ok(await r.teacher('/api/words/list',{id})).words,[{w:'a',m:'가'}]);denied(await r.one('/api/words/lists',{}));denied(await r.one('/api/words/list',{id}));
+  const parts=[{name:'1단원',from:1,to:1}],saved=words=>r.teacher('/api/words/save',{id,title:'장',words}),partsNow=async()=>ok(await r.teacher('/api/words/list',{id})).parts;
+  await r.env.DB.prepare('UPDATE class_word_lists SET parts=? WHERE id=?').bind(JSON.stringify(parts),id).run();
+  ok(await saved([{w:'a',m:'가'},{w:'b',m:'나'}]));assert.deepEqual(await partsNow(),parts);ok(await saved([{w:'b',m:'나'}]));assert.deepEqual(await partsNow(),[]);
   assert.deepEqual(ok(await r.teacher('/api/words/import',{pdf:'JVBERi0xLjcK'})).words,[{w:'a',m:'가'}]);assert.equal(r.seen[0].messages[0].content[0].type,'document');
   ok(await r.teacher('/api/words/remove',{id}));assert.equal((await r.teacher('/api/words/list',{id})).status,404);
   const s1=await slot(r.teacher,'15:00','15:30',2);for(const c of [r.one,r.two])ok(await send(c,{type:'booking.create',slotId:s1}));
