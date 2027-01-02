@@ -9,8 +9,8 @@ android {
         applicationId 'kr.chaenglish.student'
         minSdk 24
         targetSdk 36
-        versionCode 10
-        versionName '2.7.0'
+        versionCode 12
+        versionName '2.9.0'
     }
 }
 

@@ -386,3 +386,9 @@
   .ct-lookup .ct-quick-person{padding:10px 0}
 }
 .ct-invite-code{font-weight:650;letter-spacing:.06em;user-select:all;color:#141414}
+
+.ct-fresh{margin-bottom:17px}
+.ct-wb-actions{margin-top:14px}
+.ct-trash{margin-top:12px;text-align:right}
+.ct-confirm-text{white-space:pre-line}
+.ct-regular{margin-top:16px}

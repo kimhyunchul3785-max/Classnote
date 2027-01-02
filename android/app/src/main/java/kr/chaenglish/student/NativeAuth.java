@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -40,7 +41,8 @@ final class NativeAuth {
     private TextView message, primary;
     private EditText input;
     private JSONObject enrollment = new JSONObject();
-    private String phase = "login", phone = "", invite = "";
+    private String phase = "login", phone = "", invite = "", personName = "", picked = "";
+    private JSONArray classes = new JSONArray();
     private boolean busy, disposed, statusInFlight;
     private int generation;
 
@@ -177,8 +179,24 @@ final class NativeAuth {
                 addMessage();
                 primary("바로 시작하기", () -> submit("auth/join", body("token", invite), false));
                 break;
+            case "signup":
+                ui.header(page, "처음 오셨네요", "이름과 소속 반만 고르면 가입이 끝나고, 반 수업이 바로 보여요.");
+                addInput("이름", "본인 이름", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME, 40, this::hideKeyboard);
+                input.setText(personName);
+                ui.gap(page, 18);
+                page.addView(ui.text("휴대폰 번호", 14, Ui.BLACK, true));
+                ui.gap(page, 8);
+                numberCard();
+                ui.gap(page, 18);
+                page.addView(ui.text("소속 반", 14, Ui.BLACK, true));
+                classChoices();
+                addMessage();
+                primary("가입하고 시작하기", this::signup);
+                secondary("가입 코드가 있어요", this::showCode);
+                switchNumber();
+                break;
             case "code":
-                ui.header(page, "가입 코드를 입력하세요", "선생님께 받은 숫자 6자리예요. 이 기기에서 한 번만 입력하면 돼요.");
+                ui.header(page, "가입 코드를 입력하세요", "이미 명단에 있는 번호는 선생님께 받은 숫자 6자리로 확인해요. 이 기기에서 한 번만 입력하면 돼요.");
                 numberCard();
                 ui.gap(page, 18);
                 addInput("가입 코드", "숫자 6자리", InputType.TYPE_CLASS_NUMBER, 6, this::useCode);
@@ -191,6 +209,7 @@ final class NativeAuth {
                 addMessage();
                 primary("시작하기", this::useCode);
                 secondary("코드가 없어요", this::enroll);
+                secondary("이름과 소속 반으로 가입", this::openSignup);
                 switchNumber();
                 break;
             case "sms":
@@ -221,6 +240,7 @@ final class NativeAuth {
                 addMessage();
                 primary("내 홈 열기", () -> leaveRestricted());
                 secondary("연결 상태 새로고침", () -> readStatus(true, false));
+                secondary("이름과 소속 반으로 가입", this::openSignup);
                 secondary("가입 코드 입력", this::showCode);
                 switchNumber();
                 break;
@@ -230,6 +250,7 @@ final class NativeAuth {
                 addMessage();
                 primary("내 홈 열기", () -> leaveRestricted());
                 secondary("수업 기록 연결 신청", this::enroll);
+                secondary("이름과 소속 반으로 가입", this::openSignup);
                 secondary("가입 코드 입력", this::showCode);
                 switchNumber();
                 break;
@@ -238,7 +259,7 @@ final class NativeAuth {
                 addInput("학생 휴대폰 번호", "010-0000-0000", InputType.TYPE_CLASS_PHONE, 22, this::login);
                 if (!phone.isEmpty()) input.setText(displayPhone());
                 ui.gap(page, 8);
-                page.addView(ui.text("처음이면 선생님께 받은 가입 코드를 한 번 입력해요.", 14, Ui.MUTED, false));
+                page.addView(ui.text("처음이면 다음 화면에서 이름과 소속 반을 골라 가입해요.", 14, Ui.MUTED, false));
                 addMessage();
                 primary("내 번호로 시작", this::login);
         }
@@ -256,6 +277,40 @@ final class NativeAuth {
     private void numberCard() {
         LinearLayout card = ui.card(page);
         card.addView(ui.text(displayPhone(), 18, Ui.BLACK, true));
+    }
+
+    /** 반 목록. 고른 반은 검정으로 채운다. */
+    private void classChoices() {
+        LinearLayout[] cards = new LinearLayout[classes.length()];
+        for (int i = 0; i < cards.length; i++) {
+            JSONObject item = classes.optJSONObject(i);
+            LinearLayout card = ui.column();
+            card.setPadding(ui.dp(20), ui.dp(13), ui.dp(20), ui.dp(13));
+            card.addView(ui.text(item.optString("name"), 16, Ui.BLACK, true));
+            card.addView(ui.text(item.optString("schedule"), 14, Ui.MUTED, false));
+            card.setTag(item.optString("name"));
+            card.setContentDescription(item.optString("name") + ", " + item.optString("schedule"));
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(view -> {
+                if (busy || disposed) return;
+                picked = (String) view.getTag();
+                hideKeyboard();
+                for (LinearLayout other : cards) paintChoice(other);
+            });
+            cards[i] = card;
+            paintChoice(card);
+            ui.gap(page, 8);
+            page.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void paintChoice(LinearLayout card) {
+        boolean on = picked.equals(card.getTag());
+        card.setSelected(on);
+        card.setBackground(ui.bg(on ? Ui.BLACK : Ui.WHITE, 22, 0));
+        ((TextView) card.getChildAt(0)).setTextColor(on ? Ui.WHITE : Ui.BLACK);
+        ((TextView) card.getChildAt(1)).setTextColor(on ? 0xFFD6D6D6 : Ui.MUTED);
     }
 
     private void addInput(String label, String hint, int type, int limit, Runnable onSubmit) {
@@ -343,6 +398,35 @@ final class NativeAuth {
         submit("auth/student", body("phone", phone), true);
     }
 
+    /** 가입 화면에 보일 반을 불러온다. 고를 반이 없으면 예전처럼 가입 코드를 받는다. */
+    private void openSignup() {
+        if (disposed || busy) return;
+        if (phone.isEmpty()) { reset(); showMessage("휴대폰 번호를 입력해 주세요."); return; }
+        int request = ++generation;
+        statusInFlight = false;
+        showMessage("");
+        waiting(true);
+        api.post("auth/classes", new JSONObject(), (response, error) -> {
+            if (disposed || request != generation) return;
+            waiting(false);
+            if (error != null) { showMessage(error.getMessage()); return; }
+            JSONArray list = response.optJSONArray("classes");
+            classes = list == null ? new JSONArray() : list;
+            phase = classes.length() > 0 ? "signup" : "code";
+            render();
+            if (classes.length() == 0) showMessage("지금 고를 수 있는 반이 없어요. 가입 코드를 입력하거나 선생님께 확인해 주세요.");
+        });
+    }
+
+    private void signup() {
+        personName = input.getText().toString().trim();
+        if (personName.isEmpty()) { showMessage("이름을 입력해 주세요."); input.requestFocus(); return; }
+        if (picked.isEmpty()) { showMessage("소속 반을 골라 주세요."); return; }
+        JSONObject data = body("phone", phone);
+        try { data.put("name", personName); data.put("className", picked); } catch (JSONException e) { throw new IllegalArgumentException(e); }
+        submit("auth/signup", data, false);
+    }
+
     private void showCode() {
         generation++;
         statusInFlight = false;
@@ -385,8 +469,11 @@ final class NativeAuth {
             waiting(false);
             if (error != null) {
                 if (freshDeviceCheck && error.status == 401 && "ENROLL_REQUIRED".equals(error.reason)) {
+                    openSignup();
+                } else if ("ALREADY_REGISTERED".equals(error.reason)) {
                     phase = "code";
                     render();
+                    showMessage(error.getMessage());
                 } else {
                     showMessage(error.getMessage());
                 }

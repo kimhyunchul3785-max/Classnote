@@ -10,6 +10,7 @@ export const phoneLabel = v => String(v || '').replace(/^(\d{3})(\d{3,4})(\d{4})
 export const kindLabel = k => ({online:'앱 제출',paper:'종이 과제',exam:'시험'}[k] || '과제');
 export const workLabel = a => a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):kindLabel(a.kind);
 export const studentName = (s,id) => s.students.find(x=>x.id===id)?.name || '학생';
+export const schoolLabel = s => [s.school,s.grade].filter(Boolean).join(' · ') || '학교 미입력';
 export const targetLabel = (s,o) => o.targetType==='class'? o.targetId : studentName(s,o.targetId)+' · 개인';
 export const bookingStatus = status => ({pending:'확정 대기',confirmed:'확정',cancelled:'취소'}[status] || '');
 export const pill = (label,tone='neutral') => '<span class="ct-pill ct-'+esc(tone)+'">'+esc(label)+'</span>';
@@ -34,15 +35,15 @@ function target(state,studentId,o={}) {
 }
 function convertTarget(f){ if(f.targetId) return {targetType:f.targetType,targetId:f.targetId}; return {targetType:f.targetType,targetId:f.targetType==='class'?f.classTarget:f.studentTarget}; }
 export function studentForm(s,o={}) {
-  return {title:o.id?'학생 정보 수정':'학생 등록',button:o.id?'변경 저장':'학생 등록',body:two(field('이름',input('name',o.name,'text','required maxlength="80" autocomplete="off"')),field('휴대폰 번호',input('phone',o.phone,'tel','required placeholder="010-0000-0000"'+(o.fixedPhone?' readonly':''))))+two(field('학교',input('school',o.school,'text','required maxlength="100"')),field('학년',input('grade',o.grade,'text','required maxlength="24" placeholder="예: 고2"')))+field('소속 반',classInput(s,'className',o.className))+field('학부모 연락처 <small>선택</small>',input('parentPhone',o.parentPhone,'tel','placeholder="010-0000-0000"')),...actionMaker(f=>({type:'student.save',...(o.id?{id:o.id}:{}),...f}))};
+  return {title:o.id?'학생 정보 수정':'학생 등록',button:o.id?'변경 저장':'학생 등록',body:two(field('이름',input('name',o.name,'text','required maxlength="80" autocomplete="off"')),field('휴대폰 번호',input('phone',o.phone,'tel','required placeholder="010-0000-0000"'+(o.fixedPhone?' readonly':''))))+two(field('학교 <small>선택</small>',input('school',o.school,'text','maxlength="100"')),field('학년 <small>선택</small>',input('grade',o.grade,'text','maxlength="24" placeholder="예: 고2"')))+field('소속 반',classInput(s,'className',o.className))+field('학부모 연락처 <small>선택</small>',input('parentPhone',o.parentPhone,'tel','placeholder="010-0000-0000"')),...actionMaker(f=>({type:'student.save',...(o.id?{id:o.id}:{}),...f}))};
 }
 const actionMaker=fn=>({build:fn});
 const weekdayPicker=day=>'<fieldset class="ct-field ct-weekdays"><legend>수업 요일 <small>여러 개 선택할 수 있습니다</small></legend><div>'+WEEKDAYS.map((label,i)=>'<label><input type="checkbox" name="weekday'+i+'" data-weekday="'+i+'" aria-label="'+label+'요일" '+(i===day?'checked':'')+'><span>'+label+'</span></label>').join('')+'</div><p class="ct-help" data-weekday-summary aria-live="polite"></p></fieldset>';
 export function lessonForm(s,studentId,date,existing={}) {
   const o=existing,first=o.date||date||today(),weekly=o.id?o.weekly:!studentId;
-  return {title:o.id?'수업 정보 수정':'수업 등록',button:'수업 저장',body:target(s,studentId,o)+field('수업명',input('title',o.title,'text','required maxlength="120" placeholder="예: 구문 독해 심화"'))+field('반복',select('repeat',[['weekly','매주 반복'],['once','반복 없음']],weekly?'weekly':'once'))+(o.id?'':'<div data-weekly>'+weekdayPicker(weekdayIndex(first))+'</div>')+field('<span data-date-label>수업 날짜</span>',input('date',first,'date','required'))+two(field('시작 시간',input('start',o.start||'17:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 2강의실"'))+'<div data-weekly>'+field('반복 종료일 <small>선택</small>',input('until',o.until,'date'))+'</div>',...actionMaker(f=>{
+  return {title:o.id?'수업 정보 수정':'수업 등록',button:'수업 저장',body:target(s,studentId,o)+field('수업명',input('title',o.title,'text','required maxlength="120" placeholder="예: 구문 독해 심화"'))+field('반복',select('repeat',[['weekly','매주 반복'],['once','반복 없음']],weekly?'weekly':'once'))+(o.id?'':'<div data-weekly>'+weekdayPicker(weekdayIndex(first))+'</div>')+field('<span data-date-label>수업 날짜</span>',input('date',first,'date','required'))+two(field('시작 시간',input('start',o.start||'17:00','time','required')),field('종료 시간',input('end',o.end||'18:30','time','required')))+field('장소',input('place',o.place,'text','required maxlength="120" placeholder="예: 2강의실"'))+'<div data-weekly>'+field('반복 종료일 <small>선택</small>',input('until',o.until,'date'))+(studentId?'':'<label class="ct-check"><input type="checkbox" name="signup" '+(!o.id||o.signup?'checked':'')+'>학생 가입 화면의 반 목록에 표시 (반 전체 수업만)</label>')+'</div>',...actionMaker(f=>{
     const repeats=f.repeat==='weekly';
-    return {type:'lesson.save',...(o.id?{id:o.id}:{}),...convertTarget(f),title:f.title,date:f.date,start:f.start,end:f.end,place:f.place,weekly:repeats,until:repeats?f.until:'',...(repeats&&!o.id?{weekdays:WEEKDAYS.map((_,i)=>i).filter(i=>f['weekday'+i])}:{})};
+    return {type:'lesson.save',...(o.id?{id:o.id}:{}),...convertTarget(f),title:f.title,date:f.date,start:f.start,end:f.end,place:f.place,weekly:repeats,until:repeats?f.until:'',signup:repeats&&f.signup==='on',...(repeats&&!o.id?{weekdays:WEEKDAYS.map((_,i)=>i).filter(i=>f['weekday'+i])}:{})};
   })};
 }
 export function changeLessonForm(o) {

@@ -1,4 +1,5 @@
 import { emptyState, projectState, applyAction, openWorkbook } from '../lib/domain.mjs';
+import { workbookStats } from '../lib/workbook-stats.mjs';
 import { library } from './workbooks/index.mjs';
 
 export async function snapshot(db) {
@@ -26,6 +27,10 @@ export async function workbook(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
   // photo: 답안지 사진을 읽을 수 있게 설정된 서버인지 알려 준다.
   return {version,photo:Boolean(photoKey(env)),...openWorkbook(state,actor,body,library)};
+}
+/** 선생님용 워크북 결과 통계. */
+export async function statistics(db, actor, body) {
+  return workbookStats((await snapshot(db)).state,actor,body,library);
 }
 const invalid = (message,status) => Object.assign(new Error(message),{status});
 
@@ -64,6 +69,12 @@ export async function mutate(db, actor, action, auth, apply = applyAction) {
       statements.push(db.prepare('INSERT INTO student_identity(student_id,phone,epoch) VALUES(?,?,?) ON CONFLICT(student_id) DO UPDATE SET phone=excluded.phone,epoch=excluded.epoch').bind(result.id,result.phone,crypto.randomUUID()));
       statements.push(db.prepare("UPDATE device_enrollments SET student_id=?,epoch=(SELECT epoch FROM student_identity WHERE student_id=?) WHERE phone=? AND student_id IS NULL AND status IN ('pending','approved','verified','sms','sending') AND expires>?").bind(result.id,result.id,result.phone,Date.now()));
       for(const table of ['trusted_devices','class_sessions']){
+        statements.push(db.prepare('DELETE FROM '+table+' WHERE student_id=?').bind(result.id));
+      }
+    }
+    if (action.type==='student.remove') {
+      // 잘못 가입한 학생: 로그인과 번호를 함께 지워 같은 번호로 다시 가입할 수 있게 한다.
+      for(const table of ['class_sessions','trusted_devices','device_enrollments','class_invites','class_messages','class_message_reads','student_identity']){
         statements.push(db.prepare('DELETE FROM '+table+' WHERE student_id=?').bind(result.id));
       }
     }

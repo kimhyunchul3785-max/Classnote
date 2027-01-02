@@ -4,6 +4,7 @@ import SwiftUI
 struct AuthView: View {
     @EnvironmentObject var app: AppModel
     @State private var input = ""
+    @State private var picked = ""
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -54,8 +55,18 @@ struct AuthView: View {
             } else {
                 ScreenHeader(title: "초대를 확인하고 있어요", subtitle: "잠시만 기다려 주세요.")
             }
+        case .signup:
+            ScreenHeader(title: "처음 오셨네요", subtitle: "이름과 소속 반만 고르면 가입이 끝나고, 반 수업이 바로 보여요.")
+            field(label: "이름", hint: "본인 이름", keyboard: .default, content: .name) { focused = false }
+            Text("휴대폰 번호").strong(14).foregroundStyle(Palette.ink).padding(.top, 18).padding(.bottom, 8)
+            numberCard
+            Text("소속 반").strong(14).foregroundStyle(Palette.ink).padding(.top, 18)
+            ForEach(app.authClasses.map { ClassChoice(name: $0["name"].string, schedule: $0["schedule"].string) }) { choice($0) }
+            primary("가입하고 시작하기") { app.signup(name: input, className: picked) }
+            secondary("가입 코드가 있어요") { app.showCode() }
+            switchNumber
         case .code:
-            ScreenHeader(title: "가입 코드를 입력하세요", subtitle: "선생님께 받은 숫자 6자리예요. 이 기기에서 한 번만 입력하면 돼요.")
+            ScreenHeader(title: "가입 코드를 입력하세요", subtitle: "이미 명단에 있는 번호는 선생님께 받은 숫자 6자리로 확인해요. 이 기기에서 한 번만 입력하면 돼요.")
             numberCard.padding(.bottom, 18)
             field(label: "가입 코드", hint: "숫자 6자리", keyboard: .numberPad, content: .oneTimeCode) { app.useCode(input) }
                 // 여섯 자리를 다 넣으면 버튼을 누르지 않아도 바로 확인한다.
@@ -65,6 +76,7 @@ struct AuthView: View {
                 }
             primary("시작하기") { app.useCode(input) }
             secondary("코드가 없어요") { app.enroll() }
+            secondary("이름과 소속 반으로 가입") { app.openSignup() }
             switchNumber
         case .sms:
             ScreenHeader(title: "휴대폰 인증", subtitle: "문자로 받은 인증번호를 입력해 주세요.")
@@ -87,6 +99,7 @@ struct AuthView: View {
             if !until.isEmpty { Text("신청 기한 · " + until).style(14).foregroundStyle(Palette.muted).padding(.top, 10) }
             primary("내 홈 열기") { app.leaveRestricted() }
             secondary("연결 상태 새로고침") { app.refreshStatus() }
+            secondary("이름과 소속 반으로 가입") { app.openSignup() }
             secondary("가입 코드 입력") { app.showCode() }
             switchNumber
         case .unlinked:
@@ -94,6 +107,7 @@ struct AuthView: View {
             numberCard
             primary("내 홈 열기") { app.leaveRestricted() }
             secondary("수업 기록 연결 신청") { app.enroll() }
+            secondary("이름과 소속 반으로 가입") { app.openSignup() }
             secondary("가입 코드 입력") { app.showCode() }
             switchNumber
         case .login:
@@ -102,9 +116,34 @@ struct AuthView: View {
                 app.loginWithPhone(input)
             }
             .onAppear { if input.isEmpty && !app.phone.isEmpty { input = app.displayPhone } }
-            Text("처음이면 선생님께 받은 가입 코드를 한 번 입력해요.").style(14).foregroundStyle(Palette.muted).padding(.top, 8)
+            Text("처음이면 다음 화면에서 이름과 소속 반을 골라 가입해요.").style(14).foregroundStyle(Palette.muted).padding(.top, 8)
             primary("내 번호로 시작") { app.loginWithPhone(input) }
         }
+    }
+
+    private struct ClassChoice: Identifiable {
+        let name: String, schedule: String
+        var id: String { name }
+    }
+
+    /// 반 하나. 고른 반은 검정으로 채운다.
+    private func choice(_ item: ClassChoice) -> some View {
+        let on = picked == item.name
+        return Button {
+            focused = false
+            if !app.authBusy { picked = item.name }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).strong(16).foregroundStyle(on ? Palette.white : Palette.ink)
+                Text(item.schedule).style(14).foregroundStyle(on ? Color(white: 0.84) : Palette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.vertical, 13)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(on ? Palette.ink : Palette.white))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var numberCard: some View {

@@ -46,13 +46,15 @@ const learnerRecord = async (teacher,name,phone,className) => {
   assert.ok(row);
   return row;
 };
-async function fixture(t) {
+async function fixture(t,{timetable=false}={}) {
   const DB = createTestDatabase();
   t.after(() => DB.close());
   const migrations = new URL('../drizzle/',import.meta.url);
   for (const f of readdirSync(migrations).filter(f=>/^\d+_.*\.sql$/.test(f)).sort()) {
     await DB.exec(readFileSync(new URL(f,migrations),'utf8'));
   }
+  // 다른 검사는 빈 시간표에서 시작한다. 미리 등록한 반은 signup.test.mjs가 확인한다.
+  if (!timetable) await DB.exec('DELETE FROM class_entries; DELETE FROM class_clock;');
   const env = {DB,TEACHER_KEY_HASH:teacherHash};
   const teacher = makeClient(env);
   ok(await teacher('/api/auth/teacher',{key:teacherKey}));
