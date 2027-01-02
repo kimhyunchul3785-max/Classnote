@@ -83,8 +83,11 @@ jobs:
             if [ $kind = phone ]; then
               xcrun simctl terminate "$UDID" kr.chaenglish.student || true
               xcrun simctl launch "$UDID" kr.chaenglish.student -printcheck
-              sleep 8
-              cp "$(xcrun simctl get_app_container "$UDID" kr.chaenglish.student data)/Documents/print.pdf" print.pdf
+              # A busy runner can take much longer than usual to load the page, so wait for the file itself.
+              printed="$(xcrun simctl get_app_container "$UDID" kr.chaenglish.student data)/Documents/print.pdf"
+              for i in $(seq 1 45); do [ -s "$printed" ] && break; sleep 2; done
+              sleep 1
+              cp "$printed" print.pdf
             fi
             xcrun simctl shutdown "$UDID" || true
           done

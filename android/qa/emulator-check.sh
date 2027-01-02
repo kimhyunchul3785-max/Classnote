@@ -38,7 +38,8 @@ shot 00-login
 tap "학생 화면 체험하기"; shot 01-today
 n=2; for tab in "수업 일정" "과제" "클리닉"; do tap "$tab"; shot "0$n-tab"; n=$((n+1)); done
 tap "과제"; tap "과제 제출 체험" scroll; sleep 8; shot 06-check
-tap "모두 맞혔어요" scroll; shot 07-check-marked
+# 단추는 화면 맨 위에 있다. 웹 화면은 첫 조회가 비어 있을 수 있어, 스크롤로 지나치지 않게 그 자리에서 다시 찾는다.
+tap "모두 맞혔어요"; shot 07-check-marked
 dump | grep -q "틀린 문항" && ok=yes || ok=no; expect "과제 제출 화면이 앱 안에서 열림" $ok
 adb shell am force-stop $app
 
