@@ -69,7 +69,7 @@ jobs:
       # This copy only: point the app at the local server so nothing touches the live site.
       - name: Build a debug app for the local server
         run: |
-          sed -i 's/HOST = "[^"]*"/HOST = "localhost"/; s/new URL("https"/new URL("http"/' android/app/src/main/java/kr/chaenglish/student/NativeApi.java
+          sed -i 's/HOST = "[^"]*"/HOST = "localhost"/; s/new URL("https"/new URL("http"/; s/javax.net.ssl.HttpsURLConnection/java.net.HttpURLConnection/; s/HttpsURLConnection/HttpURLConnection/g' android/app/src/main/java/kr/chaenglish/student/NativeApi.java
           sed -i 's#"https://" + NativeApi#"http://" + NativeApi#; s/"https".equals(target/"http".equals(target/' android/app/src/main/java/kr/chaenglish/student/{ChatScreen,TeacherScreen}.java
           sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           cd android && gradle --console=plain assembleDebug
