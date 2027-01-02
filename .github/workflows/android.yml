@@ -2,7 +2,7 @@ name: Android app
 
 on:
   push:
-    paths: ['android/**', 'web/workbook*', 'server/invite.mjs', '.github/workflows/android.yml']
+    paths: ['android/**', 'web/workbook*', 'server/invite.mjs', 'server/signup.mjs', 'drizzle/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:

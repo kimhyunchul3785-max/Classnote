@@ -1,9 +1,9 @@
-import {occurrences, nextLesson, report, belongsToAssignment} from '/domain.mjs';
+import {occurrences, nextLesson, report, belongsToAssignment, regularClasses, weekdayIndex, WEEKDAYS} from '/domain.mjs';
 import {createChat,mountChat} from '/chat.mjs';
 import {mountWorkbookReview,printWorkbooks,printAnswerSheet} from '/workbook-view.mjs';
 import {mountWorkbookStats} from '/stats-view.mjs';
 import {createPush} from '/push.mjs';
-import {esc,nowK,today,addDays,dateLabel,phoneLabel,kindLabel,studentName,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workbookForm,workLabel,recordForm,slotForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
+import {esc,nowK,today,addDays,dateLabel,phoneLabel,kindLabel,studentName,schoolLabel,targetLabel,bookingStatus,pill,actBtn,makeEmpty,studentForm,lessonForm,changeLessonForm,assignmentForm,workbookForm,workLabel,recordForm,slotForm,slotLabel,bookForm,feedbackForm,adaptForm} from './teacher-forms.mjs';
 
 const paths={
  book:'<path d="M3 5.5c3-.6 5.7.1 9 2.2 3.3-2.1 6-2.8 9-2.2v13c-3-.6-5.7.1-9 2.2-3.3-2.1-6-2.8-9-2.2z"/><path d="M12 8v12"/>',
@@ -118,9 +118,11 @@ export function mountTeacher(root,ctx) {
     let list=s.students.filter(x=>!q||x.name.toLowerCase().includes(q)||(digits && /^[\d\s()+-]+$/.test(q) && x.phone.replace(/\D/g,'').includes(digits))).sort(localSort);
     if(compact) list=term?list.slice(0,4):s.students.slice(-3).reverse();
     if(!list.length)return makeEmpty(q?'검색 결과가 없습니다.':'등록한 학생이 없습니다.',q?'이름이나 휴대폰 번호를 확인해 주세요.':'학생을 등록해 관리를 시작하세요.');
-    if(compact)return list.map((st,i)=>'<button type="button" class="ct-quick-person" data-action="student" data-id="'+esc(st.id)+'">'+avatar(st.name,i+1)+'<span><strong>'+esc(st.name)+'</strong><small>'+esc(st.school+' · '+st.grade)+'</small></span>'+icon('chevron',15)+'</button>').join('');
-    return '<div class="ct-table-wrap"><table class="ct-table"><thead><tr><th>학생</th><th>학교·학년</th><th>소속 반</th><th>휴대폰 번호</th><th><span class="ct-sr">학생 상세</span></th></tr></thead><tbody>'+list.map((st,i)=>'<tr data-action="student" data-id="'+esc(st.id)+'"><td><button class="ct-name-btn" type="button" data-action="student" data-id="'+esc(st.id)+'">'+avatar(st.name,i)+'<b>'+esc(st.name)+'</b></button></td><td>'+esc(st.school+' · '+st.grade)+'</td><td>'+esc(st.className)+'</td><td class="ct-num">'+esc(phoneLabel(st.phone))+'</td><td>'+icon('chevron',16)+'</td></tr>').join('')+'</tbody></table></div>';
+    if(compact)return list.map((st,i)=>'<button type="button" class="ct-quick-person" data-action="student" data-id="'+esc(st.id)+'">'+avatar(st.name,i+1)+'<span><strong>'+esc(st.name)+'</strong><small>'+esc(schoolLabel(st))+'</small></span>'+icon('chevron',15)+'</button>').join('');
+    return '<div class="ct-table-wrap"><table class="ct-table"><thead><tr><th>학생</th><th>학교·학년</th><th>소속 반</th><th>휴대폰 번호</th><th><span class="ct-sr">학생 상세</span></th></tr></thead><tbody>'+list.map((st,i)=>'<tr data-action="student" data-id="'+esc(st.id)+'"><td><button class="ct-name-btn" type="button" data-action="student" data-id="'+esc(st.id)+'">'+avatar(st.name,i)+'<b>'+esc(st.name)+'</b>'+newPill(st)+'</button></td><td>'+esc(schoolLabel(st))+'</td><td>'+esc(st.className)+'</td><td class="ct-num">'+esc(phoneLabel(st.phone))+'</td><td>'+icon('chevron',16)+'</td></tr>').join('')+'</tbody></table></div>';
   }
+  // 학생이 직접 가입한 뒤 일주일 동안 명단에서 눈에 띄게 한다.
+  function newPill(st){return st.joinedAt&&Date.now()-Date.parse(st.joinedAt)<7*86400000?' '+pill('새로 가입','blue'):'';}
   function home(){
     const lc=occurrences(state(),today(),today()).sort(byTime);
     const count=lc.filter(x=>!x.cancelled).length;
@@ -199,10 +201,16 @@ export function mountTeacher(root,ctx) {
     return '<section class="ct-panel">'+panelHead('학생 수업 일정',btn('개인 수업 등록','lesson-new',{student:st.id},'ct-btn ct-small','plus'))+range+(grouped||makeEmpty('이 기간에 등록된 수업이 없습니다.',next?'다음 수업은 '+kDate(next.date)+' '+next.start+'입니다.':''))+'</section>';
   }
   function groupLessons(items){ const by=new Map();items.forEach(o=>{if(!by.has(o.date))by.set(o.date,[]);by.get(o.date).push(o);});return [...by].map(([d,list])=>'<div class="ct-day-group"><h3>'+esc(kDate(d))+(d===today()?pill('오늘','green'):'')+'</h3>'+lessonRows(list)+'</div>').join(''); }
+  /** 매주 반복하는 반 수업을 반별로 한 줄씩. 첫 수업 전이라 이번 주가 비어 있어도 등록된 시간표를 확인할 수 있다. */
+  function regular(){
+    const list=regularClasses(state());
+    if(!list.length)return '';
+    return '<section class="ct-panel ct-regular">'+panelHead('정규 반 '+list.length+'개','','가입 표시가 있는 반은 학생이 가입할 때 고를 수 있습니다.')+list.map(c=>'<div class="ct-detail-item"><div><strong>'+esc(c.name)+'</strong><small>'+esc(c.schedule+' · '+c.places.join(', ')+' · '+(c.starts>today()?kDate(c.starts)+' 시작 · ':'')+'학생 '+state().students.filter(st=>st.className===c.name).length+'명')+'</small></div>'+(c.signup?pill('가입','green'):'')+c.lessons.map(l=>btn(WEEKDAYS[weekdayIndex(l.date)]+' 수정','lesson-edit',{id:l.id},'ct-btn ct-small')).join('')+'</div>').join('')+'</section>';
+  }
   function sched(){
     const end=addDays(week,6),items=occurrences(state(),week,end).sort(byTime);
     const controls=iconBtn('이전 주','week',{delta:'-7'},'back')+btn('이번 주','thisweek',{},'ct-btn ct-small')+iconBtn('다음 주','week',{delta:'7'},'chevron');
-    return headline('수업 시간표','반 수업과 개인 수업을 한국 시간으로 표시합니다.',btn('수업 등록','lesson-new',{},'ct-btn ct-primary','plus'))+'<section class="ct-panel">'+panelHead(dateLabel(week,false)+' – '+dateLabel(end,false),'<div class="ct-inline">'+controls+'<label class="ct-field-inline"><span class="ct-sr">주 이동</span><input type="date" id="ct-week" value="'+esc(week)+'"></label></div>')+(groupLessons(items)||makeEmpty('이번 주에 등록된 수업이 없습니다.'))+'</section>';
+    return headline('수업 시간표','반 수업과 개인 수업을 한국 시간으로 표시합니다.',btn('수업 등록','lesson-new',{},'ct-btn ct-primary','plus'))+'<section class="ct-panel">'+panelHead(dateLabel(week,false)+' – '+dateLabel(end,false),'<div class="ct-inline">'+controls+'<label class="ct-field-inline"><span class="ct-sr">주 이동</span><input type="date" id="ct-week" value="'+esc(week)+'"></label></div>')+(groupLessons(items)||makeEmpty(week===weekStart(today())?'이번 주에 등록된 수업이 없습니다.':'이 주에 등록된 수업이 없습니다.'))+'</section>'+regular();
   }
   function grades(st,brief=false){
     const r=report(state(),st.id,month,new Date());
@@ -216,7 +224,7 @@ export function mountTeacher(root,ctx) {
     return '<section class="ct-panel">'+panelHead('클리닉 예약',btn('예약 등록','book-new',{student:st.id},'ct-btn ct-small','plus'))+(bs.length?bs.map(({b,sl})=>'<div class="ct-detail-item"><div><strong>'+esc(slotLabel(sl))+'</strong><small>'+esc(b.comment||'')+'</small></div>'+pill(bookingStatus(b.status),b.status==='pending'?'amber':b.status==='confirmed'?'green':'neutral')+btn('예약 보기','booking',{id:b.id},'ct-btn ct-small')+'</div>').join(''):makeEmpty('클리닉 예약이 없습니다.'))+'</section>';
   }
   function detail(st){
-    return '<div class="ct-backline">'+btn('학생 명단','go',{page:'students'},'ct-back','back')+'</div>'+headline(st.name,st.school+' · '+st.grade+' · '+st.className,btn('가입 초대','invite',{id:st.id},'ct-btn','phone')+btn('질문 대화','student-chat',{id:st.id},'ct-btn','ask')+btn('정보 수정','student-edit',{id:st.id},'ct-btn','pencil')+btn('워크북 배정','workbook-new',{student:st.id},'ct-btn','book')+btn('개인 과제 등록','assignment-new',{student:st.id},'ct-btn ct-primary','plus'))+
+    return '<div class="ct-backline">'+btn('학생 명단','go',{page:'students'},'ct-back','back')+'</div>'+headline(st.name,schoolLabel(st)+' · '+st.className,btn('가입 초대','invite',{id:st.id},'ct-btn','phone')+btn('질문 대화','student-chat',{id:st.id},'ct-btn','ask')+(st.joinedAt?btn('가입 삭제','student-remove',{id:st.id},'ct-btn ct-danger'):'')+btn('정보 수정','student-edit',{id:st.id},'ct-btn','pencil')+btn('워크북 배정','workbook-new',{student:st.id},'ct-btn','book')+btn('개인 과제 등록','assignment-new',{student:st.id},'ct-btn ct-primary','plus'))+
     '<div class="ct-student-contact">'+metadata('phone',phoneLabel(st.phone))+(st.parentPhone?metadata('person','학부모 '+phoneLabel(st.parentPhone)):'')+'</div>'+
     '<div class="ct-tabs ct-profile-tabs">'+[['overview','전체'],['schedule','수업 일정'],['report','학습 리포트'],['clinics','클리닉']].map(([id,label])=>btn(label,'student-tab',{tab:id},'ct-tab '+(studentTab===id?'active':''))).join('')+'</div><div class="ct-detail-grid">'+
     (studentTab==='overview'?'<div class="ct-col">'+grades(st,true)+studentBookings(st)+'</div><div class="ct-col">'+timeline(st)+'</div>':studentTab==='schedule'?timeline(st):studentTab==='report'?grades(st):studentBookings(st))+'</div>';
@@ -388,6 +396,7 @@ export function mountTeacher(root,ctx) {
     if(a==='invite-copy'){const st=find('students',id),v=invited.get(id);if(st&&v)copyText(inviteText(st,v)).then(()=>{b.textContent='복사했어요';},e=>modalErr(e.message));return;}
     if(a==='student-chat'){goto('messages');chatView.openStudent(id);return;}
     if(a==='student-edit'){showForm(studentForm(state(),find('students',id)));return;}
+    if(a==='student-remove'){const st=find('students',id);confirmAction('가입 삭제',st.name+' 학생을 명단에서 지우고 로그인을 끊을까요? 주고받은 질문도 함께 지워지며 되돌릴 수 없습니다. 과제 기록이나 예약이 있으면 지워지지 않습니다.',{type:'student.remove',id},()=>goto('students'));return;}
     if(a==='enrollment'){enrollmentDialog(id);return;}
     if(a==='enrollment-register'){
       const r=(ctx.enrollments||[]).find(x=>x.id===id);if(!r)return;
@@ -397,6 +406,7 @@ export function mountTeacher(root,ctx) {
     if(a==='enrollment-deny'){openModal('가입 요청 거절','<p class="ct-confirm-text">이 기기의 가입 요청을 거절할까요?</p>',btn('돌아가기','enrollment',{id})+btn('요청 거절','enrollment-reject',{id},'ct-btn ct-danger'));return;}
     if(a==='enrollment-reject'||a==='enrollment-approve'){decideEnrollment(id,a==='enrollment-approve');return;}
     if(a==='lesson-new'){showForm(lessonForm(state(),student,route==='schedule'&&week!==weekStart(today())?week:today()));return;}
+    if(a==='lesson-edit'){const l=find('lessons',id);if(l)showForm(lessonForm(state(),undefined,undefined,l));return;}
     if(a==='occ'||a.startsWith('occ-')){const o=occBy(id,d.date);if(!o)return;
       if(a==='occ')occModal(o);else if(a==='occ-move')showForm(changeLessonForm(o));else confirmAction(a==='occ-cancel'?'이 회차 휴강':'회차 재개',dateLabel(o.date)+' '+o.title,{type:'lesson.change',lessonId:id,originalDate:d.date,date:o.date,start:o.start,end:o.end,place:o.place,cancelled:a==='occ-cancel'});
       return;

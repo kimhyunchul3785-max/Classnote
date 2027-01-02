@@ -51,7 +51,7 @@ jobs:
           # 초대 링크(classnote://)와 생성된 앱 이름이 함께 들어 있는지
           PLIST=build/Build/Products/Debug-iphonesimulator/Classnote.app/Info.plist
           test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$PLIST")" = classnote
-          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")" = 2.8.0
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")" = 2.10.0
 
       - name: Screenshots on iPhone and iPad (demo data)
         run: |

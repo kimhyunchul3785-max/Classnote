@@ -70,9 +70,16 @@ adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.B
 shot 09-invite; tap "바로 시작하기"; shot 10-invite-home
 expect "초대 링크로 바로 로그인" "$(home)"
 fresh; adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 5
-tap "010-0000-0000"; adb shell input text "$phone"; adb shell input keyevent BACK; sleep 1; tap "내 번호로 시작"; shot 11-code
+tap "010-0000-0000"; adb shell input text "$phone"; adb shell input keyevent BACK; sleep 1; tap "내 번호로 시작"; tap "가입 코드가 있어요" scroll; shot 11-code
 tap "숫자 6자리"; adb shell input text "$code"; sleep 4; shot 12-code-home
 expect "가입 코드로 로그인" "$(home)"
+# 명단에 없는 번호: 이름과 소속 반만 골라 가입하면 그 반 수업이 바로 보인다.
+fresh; adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 5
+tap "010-0000-0000"; adb shell input text 01000007002; adb shell input keyevent BACK; sleep 1; tap "내 번호로 시작"
+tap "본인 이름"; adb shell input text Newstudent; adb shell input keyevent BACK; sleep 1
+tap "대치/2학년" scroll; shot 13-signup; tap "가입하고 시작하기" scroll; shot 14-signup-home
+expect "이름과 소속 반으로 가입" "$(home)"
+dump | grep -q "대치/2학년" && ok=yes || ok=no; expect "가입한 반의 수업이 오늘 화면에 보임" $ok
 adb logcat -d -b crash > "$out/crash.txt"
 grep -q "$app" "$out/crash.txt" && { expect "앱이 꺼지지 않음" no; grep -A12 "$app" "$out/crash.txt" | head -20; } || expect "앱이 꺼지지 않음" yes
 exit $failed

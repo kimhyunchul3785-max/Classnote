@@ -53,7 +53,7 @@ struct WorkbookLink: Identifiable { let id: String }
 @MainActor
 final class AppModel: ObservableObject {
     enum Screen: Equatable { case auth, starting, failed(String), home, teacher }
-    enum AuthPhase: String { case login, join, code, sms, pending, unlinked }
+    enum AuthPhase: String { case login, join, signup, code, sms, pending, unlinked }
 
     nonisolated static let sharedAPI = API()
     let api = AppModel.sharedAPI
@@ -78,6 +78,7 @@ final class AppModel: ObservableObject {
     @Published var authEnrollment: JSON = [:]
     @Published var phone = ""
     @Published var authMessage = ""
+    @Published var authClasses: [JSON] = []   // 가입할 때 고를 수 있는 반
     @Published var authBusy = false
 
     // Per-screen selections that survive tab switches (like LearningScreens/WorkScreens fields).
@@ -461,6 +462,38 @@ final class AppModel: ObservableObject {
 
     func acceptInvite() { submit("auth/join", ["token": .string(invite)], freshDeviceCheck: false) }
 
+    /// 가입 화면에 보일 반을 불러온다. 고를 반이 없으면 예전처럼 가입 코드를 받는다.
+    func openSignup() {
+        guard !authBusy else { return }
+        if phone.isEmpty { resetAuth(); authMessage = "휴대폰 번호를 입력해 주세요."; return }
+        generation += 1
+        let request = generation
+        statusInFlight = false
+        authMessage = ""
+        authBusy = true
+        Task {
+            do {
+                let list = try await api.post("auth/classes")["classes"].array
+                guard request == generation else { return }
+                authBusy = false
+                authClasses = list
+                authPhase = list.isEmpty ? .code : .signup
+                if list.isEmpty { authMessage = "지금 고를 수 있는 반이 없어요. 가입 코드를 입력하거나 선생님께 확인해 주세요." }
+            } catch {
+                guard request == generation else { return }
+                authBusy = false
+                authMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func signup(name typed: String, className: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { authMessage = "이름을 입력해 주세요."; return }
+        if className.isEmpty { authMessage = "소속 반을 골라 주세요."; return }
+        submit("auth/signup", ["phone": .string(phone), "name": .string(name), "className": .string(className)], freshDeviceCheck: false)
+    }
+
     func showCode() {
         generation += 1
         statusInFlight = false
@@ -540,7 +573,8 @@ final class AppModel: ObservableObject {
             } catch let error as API.Failure {
                 guard request == generation else { return }
                 authBusy = false
-                if freshDeviceCheck && error.status == 401 && error.reason == "ENROLL_REQUIRED" { authPhase = .code }
+                if freshDeviceCheck && error.status == 401 && error.reason == "ENROLL_REQUIRED" { openSignup() }
+                else if error.reason == "ALREADY_REGISTERED" { authPhase = .code; authMessage = error.message }
                 else { authMessage = error.message }
             } catch {
                 guard request == generation else { return }

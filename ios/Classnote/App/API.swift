@@ -38,7 +38,7 @@ actor API {
     }
 
     private static let allowed = try! NSRegularExpression(pattern:
-        "^(state(\\?since=[0-9]+)?|action|chat/(unread|messages|send|read)|auth/(student|join|enroll|enroll-status|enroll-verify|logout|forget))$")
+        "^(state(\\?since=[0-9]+)?|action|chat/(unread|messages|send|read)|auth/(student|join|signup|classes|enroll|enroll-status|enroll-verify|logout|forget))$")
 
     func get(_ path: String) async throws -> JSON { try await request(path, body: nil) }
     func post(_ path: String, _ body: JSON = [:]) async throws -> JSON { try await request(path, body: body) }
