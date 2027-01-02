@@ -1,10 +1,10 @@
 // 답안지 사진 읽기. 학생이 보낸 사진 한 장을 Claude가 글자로 옮기고, 채점은 기존 규칙(lib/workbook.mjs)이 한다.
 // Claude에게는 문항 번호와 칸 이름만 알려 주고 정답은 보내지 않는다. 정답을 알면 틀린 답을 정답처럼 읽을 수 있기 때문이다.
-// 설정(Worker 비밀값): ANTHROPIC_API_KEY. 선택: SCAN_MODEL(기본 claude-opus-5-6), SCAN_BASE_URL(테스트용).
+// 설정(Worker 비밀값): ANTHROPIC_API_KEY(운영 사이트는 다른 이름, store.mjs의 photoKey). 선택: SCAN_MODEL(기본 claude-opus-5-6), SCAN_BASE_URL(테스트용).
 import Anthropic from '@anthropic-ai/sdk';
 import {applyScan} from '../lib/domain.mjs';
 import {cellBoxes,cellsOf,sheetPages} from '../lib/sheet.mjs';
-import {mutate,workbook} from './store.mjs';
+import {mutate,photoKey,workbook} from './store.mjs';
 
 const DAY = 86400000, KEEP_DAYS = 30, PER_DAY = 40, MAX_PHOTO = 1500000, MAX_CELL = 160000, MAX_CELLS = 2400000;
 const fail = (message,status=400) => Object.assign(new Error(message),{status});
@@ -33,7 +33,7 @@ const jpeg = data => ({type:'image',source:{type:'base64',media_type:'image/jpeg
 
 /** 사진 한 장 → {page, cells}. crops가 있으면 [[칸, 확대한 그림]]을 칸 설명과 짝지어 함께 보낸다. */
 export async function readSheet(env,book,photo,crops = []) {
-  const client = new Anthropic({apiKey:env.ANTHROPIC_API_KEY,authToken:null,baseURL:env.SCAN_BASE_URL||'https://api.anthropic.com',timeout:90000,maxRetries:1});
+  const client = new Anthropic({apiKey:photoKey(env),authToken:null,baseURL:env.SCAN_BASE_URL||'https://api.anthropic.com',timeout:90000,maxRetries:1});
   const all = book.questions.flatMap(q => cellsOf(q).map(c => [c.key,cellLine(q,c)])), lines = new Map(all);
   const content = crops.length
     ? [{type:'text',text:'워크북: '+book.title+'\n답안지 한 쪽 전체:'},jpeg(photo),{type:'text',text:'같은 쪽을 칸별로 확대한 그림. 그림마다 앞에 cell | 설명을 적었다.'},
@@ -84,7 +84,7 @@ function cropsOf(book,body) {
 /** POST /api/workbook/scan {assignmentId, photo(JPEG base64), page?, cells?({칸: JPEG base64})} */
 export async function scanSheet(db,env,actor,body,auth) {
   if (actor.role !== 'student') throw fail('학생만 제출할 수 있습니다.',403);
-  if (!env.ANTHROPIC_API_KEY) throw fail('사진 제출이 아직 준비되지 않았어요. 답을 직접 입력해 주세요.',503);
+  if (!photoKey(env)) throw fail('사진 제출이 아직 준비되지 않았어요. 답을 직접 입력해 주세요.',503);
   const photo = body.photo;
   if (!isJpeg(photo)) throw fail('사진을 확인해 주세요.');
   if (photo.length > MAX_PHOTO) throw fail('사진이 너무 커요. 다시 찍어 주세요.',413);

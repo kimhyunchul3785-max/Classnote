@@ -16,10 +16,16 @@ export async function view(db, actor) {
   const {state,version} = await snapshot(db);
   return {actor,version,state:projectState(state,actor)};
 }
+// 운영 사이트에는 Claude 키가 '차현종t 관리어플 클로드 api'라는 이름으로 등록되어 있다(2027-01-02). 띄어쓰기와 대소문자는 가리지 않는다.
+const plain = name => name.normalize('NFC').toLowerCase().replace(/[\s_-]/g,'');
+/** 답안지 사진을 읽는 Claude API 키. 없으면 빈 값. */
+export function photoKey(env) {
+  return env.ANTHROPIC_API_KEY || env[Object.keys(env).find(name => plain(name) === '차현종t관리어플클로드api')] || '';
+}
 export async function workbook(db, actor, body, env = {}) {
   const {state,version} = await snapshot(db);
   // photo: 답안지 사진을 읽을 수 있게 설정된 서버인지 알려 준다.
-  return {version,photo:Boolean(env.ANTHROPIC_API_KEY),...openWorkbook(state,actor,body,library)};
+  return {version,photo:Boolean(photoKey(env)),...openWorkbook(state,actor,body,library)};
 }
 const invalid = (message,status) => Object.assign(new Error(message),{status});
 
