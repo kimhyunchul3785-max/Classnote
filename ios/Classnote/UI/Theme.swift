@@ -211,6 +211,7 @@ enum Format {
     }
 
     static func kind(_ task: JSON) -> String {
+        if !task["workbook"].isNull { return task["workbook"]["stage"].string == "extra" ? "추가문항" : "워크북" }
         switch task["kind"].string {
         case "paper": return "종이 과제"
         case "exam": return "시험"

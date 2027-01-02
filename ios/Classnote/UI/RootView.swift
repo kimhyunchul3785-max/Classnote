@@ -96,6 +96,9 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $app.chatOpen) {
             ChatView(demo: app.demo).environmentObject(app)
         }
+        .fullScreenCover(item: $app.workbook) { link in
+            WorkbookView(assignmentId: link.id).environmentObject(app)
+        }
     }
 
     private func page(maxWidth: CGFloat, horizontal: CGFloat) -> some View {

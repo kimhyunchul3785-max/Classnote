@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     JSONObject state = new JSONObject();
     String studentId = "";
     boolean demo;
-    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT, TEACHER }
+    private enum Screen { AUTH, HOME, STARTING, ERROR, CHAT, WORKBOOK, TEACHER }
     private Screen screen;
     private NativeApi api;
     private NativeAuth auth;
@@ -99,12 +99,46 @@ public final class MainActivity extends Activity {
             public void teacher() { openTeacher(); }
         });
         if (saved != null) currentTab = saved.getString("tab","today");
+        else currentTab = askedTab(getIntent());
         if (getSharedPreferences(MODE, MODE_PRIVATE).getBoolean("teacher", false)) openTeacher();
         else if (saved != null && saved.getBoolean("demo")) startDemo();
         else if (api.hasSession()) startLive();
         else login(api.hasEnrollment());
     }
 
+    /** 알림을 누르면 해당 탭을 연다. */
+    private String askedTab(android.content.Intent from) {
+        String tab = from == null ? null : from.getStringExtra("tab");
+        for (String key : keys) if (key.equals(tab)) return key;
+        return "today";
+    }
+    @Override protected void onNewIntent(android.content.Intent next) {
+        super.onNewIntent(next);
+        if (next.getStringExtra("tab") == null || demo) return;
+        if (screen == Screen.HOME) tab(askedTab(next));
+        else if (screen == Screen.STARTING) currentTab = askedTab(next);
+    }
+    private void askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 43);
+    }
+    private void updateReminders() {
+        if (!demo && !pending()) ReminderReceiver.save(this, NativeReminders.plan(state, studentId, NativeData.now()));
+    }
+    private void toggleReminders() {
+        boolean on = !(ReminderReceiver.enabled(this) && ReminderReceiver.permitted(this));
+        ReminderReceiver.enable(this, on);
+        updateReminders();
+        if (on && !ReminderReceiver.permitted(this)) {
+            if (Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) { askNotifications(); return; }
+            android.content.Intent settings = Build.VERSION.SDK_INT >= 26
+                    ? new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    : new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()));
+            try { startActivity(settings); } catch (Exception ignored) { }
+            toast("휴대폰 설정에서 알림을 허용해 주세요.");
+            return;
+        }
+        toast(on ? "수업 1시간 전과 과제 마감 전에 알려 드려요." : "수업·마감 알림을 껐어요.");
+    }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("tab", currentTab);
@@ -122,6 +156,11 @@ public final class MainActivity extends Activity {
         clock.removeCallbacks(tick);
         if (teacher != null) teacher.pause();
         super.onPause();
+    }
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ChatScreen.PICK_PHOTOS && chat != null) chat.onPhotos(result, data);
+        if (request == ChatScreen.SCAN_SHEET && chat != null) chat.onScan(result, data);
     }
     @Override public void onDestroy() {
         generation++;
@@ -163,6 +202,7 @@ public final class MainActivity extends Activity {
     }
     private void login(boolean restore) {
         clearIdentity();
+        ReminderReceiver.clear(this);
         screen = Screen.AUTH;
         auth.reset();
         attach(auth.view());
@@ -177,6 +217,7 @@ public final class MainActivity extends Activity {
     /** 선생님 모드: the same teacher web as on the PC, remembered for the next launch. */
     private void openTeacher() {
         clearIdentity();
+        ReminderReceiver.clear(this);
         auth.reset();
         getSharedPreferences(MODE, MODE_PRIVATE).edit().putBoolean("teacher", true).apply();
         screen = Screen.TEACHER;
@@ -228,6 +269,7 @@ public final class MainActivity extends Activity {
         work = new WorkScreens(this);
         renderHome(false);
         checkUnread(true);
+        if (!demo && !pending() && ReminderReceiver.enabled(this) && ReminderReceiver.firstAsk(this)) askNotifications();
     }
     /** Teacher replies wait in Stream; one small request per minute shows a dot without a live connection. */
     private void checkUnread(boolean force) {
@@ -260,6 +302,22 @@ public final class MainActivity extends Activity {
         screen = Screen.HOME;
         renderHome(false);
         checkUnread(true);
+    }
+    /** 워크북과 추가문항: 풀이와 채점은 학생 웹 화면을 쓰고, 닫으면 과제 목록을 새로 받는다. */
+    void openWorkbook(String assignmentId) {
+        if (screen != Screen.HOME || pending() || changing) return;
+        if (menu != null) { menu.dismiss(); menu = null; }
+        if (work != null) work.dismiss();
+        screen = Screen.WORKBOOK;
+        chat = new ChatScreen(this, assignmentId);
+        attach(chat.build(demo, api.sessionCookie(), this::closeWorkbook));
+    }
+    void closeWorkbook() {
+        if (screen != Screen.WORKBOOK) return;
+        if (chat != null) { chat.dispose(); chat = null; }
+        screen = Screen.HOME;
+        renderHome(false);
+        if (!demo) sync(false);
     }
     private void sync(boolean initial) {
         if (reading || changing) return;
@@ -307,6 +365,7 @@ public final class MainActivity extends Activity {
         state = data;
         version = result.optLong("version",-1);
         studentId = id;
+        updateReminders();
         return true;
     }
     private void showMessageScreen(String title,String message,boolean retry) {
@@ -554,10 +613,17 @@ public final class MainActivity extends Activity {
         if (changing || screen != Screen.HOME) return;
         JSONObject pupil=NativeData.student(state);
         String name = demo ? "학생 체험" : pending() ? "연결 대기 중" : pupil.optString("name","학생");
-        String[] entries=demo ? new String[]{"체험 종료"} : new String[]{"로그아웃","이 기기 연결 해제"};
+        String[] entries=demo ? new String[]{"체험 종료"} : pending() ? new String[]{"로그아웃","이 기기 연결 해제","개인정보·계정 삭제 안내"}
+                : new String[]{"로그아웃","이 기기 연결 해제","개인정보·계정 삭제 안내",ReminderReceiver.enabled(this) && ReminderReceiver.permitted(this) ? "수업·마감 알림 끄기" : "수업·마감 알림 켜기"};
         menu = new AlertDialog.Builder(this).setTitle(name).setItems(entries,(d,which) -> {
             if (demo) { currentTab="today"; login(false); return; }
             if (which == 0) { signOut(false); return; }
+            if (which == 2) {
+                try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://" + NativeApi.HOST + "/privacy"))); }
+                catch (Exception e) { toast("브라우저를 열지 못했어요."); }
+                return;
+            }
+            if (which == 3) { toggleReminders(); return; }
             menu=new AlertDialog.Builder(this).setTitle("이 기기 연결을 해제할까요?")
                     .setMessage("다음에 로그인할 때 본인 확인이 필요해요.")
                     .setNegativeButton("취소",null).setPositiveButton("연결 해제",(a,b) -> signOut(true)).show();
@@ -578,6 +644,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (screen == Screen.CHAT) { closeChat(); return; }
+        if (screen == Screen.WORKBOOK) { closeWorkbook(); return; }
         if (screen == Screen.TEACHER && teacher != null && teacher.back()) return;
         if (screen == Screen.HOME && !currentTab.equals("today")) { tab("today"); return; }
         super.onBackPressed();

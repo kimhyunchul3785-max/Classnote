@@ -4,9 +4,17 @@ import SwiftUI
 struct ClassnoteApp: App {
     @StateObject private var app = AppModel()
 
+    @ViewBuilder private var content: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-printcheck") { PrintCheck() } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            content
                 .environmentObject(app)
                 .tint(Palette.ink)
         }

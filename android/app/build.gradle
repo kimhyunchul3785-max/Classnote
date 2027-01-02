@@ -4,12 +4,17 @@ plugins {
 
 android {
     namespace 'kr.chaenglish.student'
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId 'kr.chaenglish.student'
         minSdk 24
-        targetSdk 35
-        versionCode 5
-        versionName '2.2.0'
+        targetSdk 36
+        versionCode 9
+        versionName '2.6.0'
     }
+}
+
+dependencies {
+    // 답안지 문서 스캔 화면. 화면과 인식 모델은 Google Play 서비스가 제공한다.
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
 }

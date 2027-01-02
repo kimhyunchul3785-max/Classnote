@@ -71,6 +71,40 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 - 웹이 학생 보기(`view=student`, 로그인 화면의 ‘학생’ 탭이나 선생님 체험의 ‘학생 화면 체험’)로 바뀌면 앱은 선생님 모드를 끝내고 네이티브 학생 로그인(또는 `demo=1`이면 학생 체험)으로 돌아간다. 웹은 `history.replaceState`로 보기를 바꾸므로 Android는 `doUpdateVisitedHistory`, iOS는 `WKWebView.url` 관찰로 감지한다.
 - 코드: `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift`. 운영 사이트를 그대로 쓰므로 선생님 웹을 고치면 앱에도 바로 반영된다.
 
+### 워크북 자동 채점과 추가문항 배부 (2026-12-28 추가)
+
+- 선생님은 ‘과제·점수’나 학생 상세의 ‘워크북 배정’에서 주차 워크북을 반 또는 학생에게 배정한다. 학생이 답을 제출하면 바로 채점되고, 틀린 문항에 맞는 추가문항이 그 학생의 개인 과제로 생긴다. 기존 과제 구조를 쓰므로 목록·수행률·마감이 앱과 웹에 그대로 반영된다.
+- **배부 규칙**(`planExtras`): 본 워크북은 지문 01~10(50문항)이다. 틀리면 정답해설에 적힌 개념(같은 방향, 재진술 등)이 같은 지문 11~20의 추가문항을 오답 하나당 `perWrong`개까지 준다. 이 구분은 선생님이 정했다(2026-12-28). 같은 추가문항은 한 번만 준다.
+- **화면의 초점**(2026-12-28 선생님 요청): 본 워크북 화면은 답 입력·제출·채점이 먼저다. 지문은 접혀 있고 ‘지문 보기’로 편다(추가문항은 박스·밑줄 표시 때문에 펼쳐 둔다). 추가문항에는 문항마다 ‘배정 이유’(어느 오답, 어떤 개념, 무엇을 연습하는지)를 학생·선생님 화면에 보여 준다. 이유는 `extraReasons`가 개념 분류와 `guides`(개념별 한 줄 안내, 초안)로 만든다. 실시간 AI 호출은 없다.
+- **인쇄용 PDF**: `printWorkbooks`가 브라우저 인쇄 창을 연다(‘PDF로 저장’). 과제 상세의 ‘학생별 추가문항 PDF’는 추가문항을 받은 학생마다 한 부씩 쪽을 나눠 인쇄하고, 답안 보기와 학생 웹에도 ‘인쇄용 PDF’가 있다. 정답·해설은 인쇄하지 않는다. 앱 안 화면(WebView)에서는 인쇄가 되지 않아 버튼을 숨긴다.
+- 우리말 답과 철자가 한두 글자 다른 답은 ‘확인 필요’로 표시한다. 선생님이 맞음/틀림을 정정하면 점수와 아직 제출하지 않은 추가문항이 함께 다시 맞춰진다. 이미 제출한 추가문항은 남는다. 본 워크북 점수는 월간 평균에 들어가고, 추가문항은 수행률에만 들어간다.
+- **정답은 서버에만 둔다.** 문항·정답은 `server/workbooks/week1.mjs`, 지문은 `week1-text.mjs`에 있고 `workbook/open`이 제출 전에는 정답을 빼고 내려보낸다. `lib/`와 `web/`은 공개 파일이므로 교재 내용을 넣지 않는다. 체험용 워크북(`lib/demo-workbook.mjs`)은 따로 만든 짧은 글이다.
+- 1주차 추가문항(11~20)의 정답과 개념 분류는 교재에 없어 지문을 근거로 만든 초안이다(`draft:true`, 화면에 ‘정답 초안’). 선생님이 확인하면 표시를 지운다.
+- 새 주차 추가: `server/workbooks/`에 같은 형식의 파일을 만들고 `server/workbooks/index.mjs`와 `lib/workbook.mjs`의 `WORKBOOKS`에 등록한다. `test/workbook.test.mjs`가 모범답안이 채점을 통과하는지, 영어 정답이 지문에 그대로 있는지 검사한다.
+- Android·iPhone 앱은 과제에서 워크북을 누르면 질문 메신저처럼 `/?view=student&workbook=<과제 id>`를 앱 안에서 연다. 웹 서버에 새 코드가 배포되어야 동작한다. 예전 앱(2.2.0 이하)에서 일반 답안으로 제출하면 최신 앱이나 학생 웹을 쓰라는 안내가 나온다.
+- **답안지 사진 제출**(2026-12-29 선생님 요청): 문항 형태는 바꾸지 않는다. 학생은 워크북에 풀고 전용 답안지(1주차는 A4 두 쪽, 양면 한 장)에 답만 옮겨 적은 뒤 그 종이만 찍는다. 과제 상세의 ‘답안지 PDF’로 인쇄하고, 추가문항 PDF에는 학생별 답안지가 뒤에 붙는다.
+  - 순서: 사진(`workbook/scan`, 한 장에 한 쪽) → Claude가 글자로 옮김 → 임시 저장 답안에 합침 → 학생이 확인·수정 → 기존 `workbook.submit`으로 채점·추가문항 배부. **채점은 AI가 하지 않고 기존 규칙(`gradeQuestion`)이 한다.** AI에게는 칸 목록만 보내고 정답은 보내지 않는다(정답에 맞춰 읽는 것을 막는다).
+  - 칸 배치와 읽은 글자 처리는 `lib/sheet.mjs`가 맡는다. ‘첫 두 단어 ~ 마지막 두 단어’로 줄여 쓴 답은 지문에서 하나로 찾아질 때만 전체 표현으로 편다.
+  - 흐리게 읽힌 문항은 학생 확인 화면 맨 위에 나오고, 제출 뒤 선생님에게 ‘확인 필요·글씨 불확실’로 표시된다. 학생이 읽은 답을 고치면 ‘학생이 고침’과 사진에서 읽은 답이 함께 보인다.
+  - 서버: `server/scan.mjs`. 비밀값 `ANTHROPIC_API_KEY`가 있어야 사진 버튼이 보인다. 운영 사이트에는 같은 키가 ‘차현종t 관리어플 클로드 api’라는 이름으로 있어 `photoKey`가 그 이름도 읽는다. 선택값 `SCAN_MODEL`(기본 `claude-opus-5-6`). 사진은 D1 `class_scans`(마이그레이션 `0004_answer_photos.sql`)에 30일 보관하고, 학생마다 하루 40장까지 받는다. 체험 화면은 사진을 보내지 않고 예시 답을 쓴다.
+  - **칸별로 잘라 읽기**(2026-12-29 추가): 답안지에는 네 귀퉁이와 네 변 가운데의 검은 정사각형, 위쪽의 24칸 코드(쪽 번호와 어느 답안지인지)가 인쇄된다. `lib/photo.mjs`가 휴대폰 화면 안에서 이 표시로 기울기·휨·그림자를 바로잡고 칸마다 잘라 확대한 뒤, 쪽 전체 사진과 함께 보낸다(`workbook/scan`의 `page`, `cells`). 서버는 그 쪽의 칸이 정확히 다 있을 때만 받는다. 코드만 못 읽으면 편 사진 한 장을 예전 방식으로 읽는다.
+  - 칸 좌표(`cellBoxes`)는 `web/workbook.css`의 `.as-*` 인쇄 치수에서 계산한 값이다. **한쪽을 바꾸면 다른 쪽도 바꾸고** 인쇄 화면에서 `.as-cell` 위치와 비교한다. 문항이나 칸을 바꾸면 코드가 달라지므로 답안지를 다시 인쇄해야 한다.
+  - **다시 찍기**: `inspect`가 흐림·그림자·어두움·너무 멀리 찍음을, `locateSheet`가 표시 없음·다른 답안지를 찾아 이유와 함께 다시 찍게 한다. 판정이 틀릴 수 있어 ‘그래도 보내기’를 둔다. 기준값은 가상 사진으로 정한 것이라 실제 사진이 모이면 조정한다.
+  - 앱(2.5.0): ‘사진 찍기’가 문서 스캔 화면을 연다. iPhone은 `SheetScanner`(VisionKit)가 `window.cnScan`으로, Android는 `ChatScreen.openScanner`(ML Kit, Play 서비스)가 파일 선택 요청으로 웹에 사진을 넘긴다. Android에서 쓸 수 없으면 카메라 앱으로 대신한다. 웹 브라우저는 일반 카메라를 쓴다. ‘앨범에서 고르기’는 그대로다. iOS는 `NSCameraUsageDescription`이 필요하다.
+- **체험 모드**: 앱의 체험 과제 목록에 ‘워크북 체험’이 있고 `/?view=student&demo=1&workbook=demo`를 연다.
+- **앱 안 인쇄**: 웹이 `window.cnApp.print(이름)`을 찾으면 앱의 인쇄 창을 연다(`WebPrinter.java`, `WebPrinter.swift`). 이때 쪽 여백은 `.is-app`이 직접 그린다. 답안지 정렬 표시의 위치가 1mm 안에 있는지 `ios/qa/print-check.py`가 CI에서 잰다.
+- 액션: `workbook.assign`·`workbook.mark`·`workbook.reopen`(선생님), `workbook.draft`·`workbook.submit`(학생).
+
+### 앱 2.6.0: 알림, 로그인 유지, 스토어 배포 (2027-01-02 선생님 결정)
+
+- **수업·마감 알림**은 휴대폰이 직접 예약한다(서버 푸시 없음). 앞으로 7일의 수업·클리닉은 1시간 전, 아직 내지 않은 과제는 마감일 오후 6시(마감이 오후 8시 전이면 전날 오후 6시)에 알린다. 앱을 열어 둔 동안 받은 마지막 일정으로 예약하므로, 그 뒤 선생님이 바꾼 일정은 학생이 앱을 다시 열어야 반영된다. 새 질문 답장이나 예약 확정 알림은 없다.
+- 규칙은 `NativeReminders.java`와 `NativeReminders.swift`에 같은 내용으로 있고 기준은 `android/qa/reminder-plan.mjs`다. 바꾸면 세 곳을 함께 고치고 일치 검사를 돌린다. 예약은 `ReminderReceiver.java`, `App/Reminders.swift`가 맡는다.
+- 학생 로그인은 30일 유지된다(선생님은 7일). 선생님이 기기를 해제하거나 번호를 바꾸면 바로 끊긴다.
+- 선생님 웹의 표는 680px 이하에서 줄 단위로 쌓인다. 새 표를 만들 때도 휴대폰 너비에서 확인한다.
+- 개인정보 안내는 `web/privacy.html`(`/privacy`)이다. 모으는 정보나 보관 기간을 바꾸면 이 글과 스토어의 데이터 보안 답변도 고친다.
+- Android는 Google Play로 배포한다(compile/target SDK 36, `app-release.aab`를 업로드 키로 서명). iPhone·iPad는 TestFlight와 App Store다. 답안지 사진은 처음부터 모든 학생에게 연다. 추가문항 초안 정답도 정답·오답으로 표시한다.
+- 앱의 워크북·질문·선생님 화면은 웹을 연다. **항상 서버를 먼저 배포하고 앱을 나중에 낸다.**
+
 ## 3. 소스 구조와 변경 위치
 
 | 작업 | 먼저 볼 파일 | 함께 확인할 부분 |
@@ -83,7 +117,9 @@ Mobbin과 유사 교육·예약 서비스에서 참고하고자 한 장면은 �
 | 데이터베이스 | `drizzle/0000_classnote.sql`부터 `0002_signup_clients.sql`까지 | 운영은 Worker + D1의 `DB` 바인딩을 사용한다. 로컬 개발은 임시 SQLite이고 재시작하면 초기화된다. |
 | 샘플·테스트 | `lib/demo.mjs`, `test/`, `android/qa/` | 웹 체험은 브라우저 탭에, 앱 체험은 해당 기기에 저장한다. 두 체험 데이터는 각각 독립적이다. |
 | 앱 안의 선생님 화면 | `android/.../TeacherScreen.java`, `ios/Classnote/UI/TeacherView.swift` | 선생님 모드 기억, 학생 보기로 바뀔 때 네이티브 복귀 |
+| 워크북·추가문항 | `lib/workbook.mjs`, `server/workbooks/`, `web/workbook-view.mjs`, `lib/domain.mjs` | 정답 비공개, 배부 규칙, 정정 시 점수·추가문항 동기화 |
 | 질문 메신저 | `web/chat.mjs`, `server/chat.mjs`, `android/.../ChatScreen.java` | 학생별 대화 범위, 안 읽은 수, Stream 키 유무에 따른 전환 |
+| 답안지 사진 채점 | `lib/sheet.mjs`, `lib/photo.mjs`, `server/scan.mjs`, `web/workbook-view.mjs` | 답안지 쪽수·칸, 정답이 AI 요청에 섞이지 않는지(`test/scan.test.mjs`), 기울기·흐림 판정(`test/photo.test.mjs`), 앱의 문서 스캔 |
 | 학생용 iOS (iPhone·iPad) | `ios/` (README.md 참고) | SwiftUI, `ios/Classnote/Core`가 NativeData·NativeDemo의 Swift 판. 규칙 변경 시 `ios/qa/` 일치 검사도 돌린다. 빌드는 `.github/workflows/ios.yml`(GitHub macOS). |
 | 웹 빌드·APK 다운로드 | `scripts/build.mjs`, `scripts/assets.mjs`, `server/site.mjs`, `web/Classnote-Native-2.0.0.apk` | 운영 다운로드는 APK MIME 타입과 첨부 파일명을 반환한다. 차기 APK 이름을 바꾸면 빌드 자산 목록·Git 예외·배포 링크도 맞춘다. |
 
@@ -121,10 +157,11 @@ TEACHER_KEY_HASH="$(node -p "require('node:crypto').createHash('sha256').update(
 
 ### 학생용 네이티브 Android
 
-- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 35, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.0.0`, `versionCode 3`이다.
-- JDK 17 이상, Android SDK Platform 35, Build Tools 35.0.0, Gradle 8.9를 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
+- Android Studio에서 `android/`를 연다. Java 네이티브이며 최소 Android 7.0(API 24), compile/target SDK 36, 패키지명은 `kr.chaenglish.student`다. 현재 `versionName 2.6.0`, `versionCode 9`이다.
+- JDK 17 이상, Android SDK Platform 36, Build Tools 35.0.0, Gradle 8.13을 준비한다. Gradle wrapper는 포함되어 있지 않다. 설치된 Gradle로 `android/`에서 `gradle assembleDebug`를 실행하면 `app/build/outputs/apk/debug/app-debug.apk`가 생긴다.
 - APK만 체험하려면 ZIP의 `web/Classnote-Native-2.0.0.apk`를 사용한다. 앱의 ‘학생 화면 체험하기’는 오프라인 가상 데이터로 동작한다. 실제 계정의 수업·점수·예약은 서버 연결이 필요하다.
 - **연결할 서버를 확인한다.** 기본 `NativeApi.HOST`는 현재 운영 HTTPS 도메인이다. 방금 실행한 PC 로컬 서버로 자동 연결되지 않는다. 개발 데이터로 앱·서버 연동을 시험할 때는 별도 테스트 HTTPS 호스트를 준비해 개발 빌드에서 사용한다.
+- 2.5.0부터 문서 스캔 라이브러리를 Google Maven에서 받는다. GitHub의 `Android app` 작업(`.github/workflows/android.yml`)이 서명 전 APK를 만든다.
 - 배포용 Linux 빌드 절차는 `android/README.md`와 `android/build-release.sh`에 있다. 기존 설치본을 업데이트하려면 동일한 패키지명과 기존 서명 키·인증서를 사용하고 버전 코드를 3보다 높인다. 키는 별도 관리 대상이며 전달 ZIP에는 없다. 개발용 서명본은 별도 테스트 기기나 에뮬레이터에서 확인한다.
 - `.openai/hosting.json`에는 기존 운영 사이트의 식별자와 바인딩 이름이 있다. 다른 환경에서 작업하면 그 환경의 테스트 사이트와 DB를 사용한다.
 

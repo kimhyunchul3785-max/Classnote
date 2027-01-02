@@ -1,5 +1,6 @@
 import { occurrences, report, monthly, nextLesson, kstDateTime } from '/domain.mjs';
 import { createChat, mountChat } from '/chat.mjs';
+import { mountWorkbook } from '/workbook-view.mjs';
 
 const navItems = [
   ['today','오늘','home'],['schedule','수업 일정','calendar'],['tasks','과제','book'],
@@ -39,6 +40,7 @@ const monthName = month => month.slice(0,4)+'년 '+Number(month.slice(5))+'월';
 const nfmt = value => Number(value).toLocaleString('ko-KR',{maximumFractionDigits:1});
 const absoluteDate = dt => { if (!dt) return ''; const d=new Date(dt); return Number.isNaN(+d)?dt:d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}); };
 const KINDS={online:'앱 제출',paper:'종이 과제',exam:'시험'};
+const kindOf=a=>a.workbook?(a.workbook.stage==='extra'?'추가문항':'워크북'):KINDS[a.kind];
 const statusChip = (name,tone='quiet') => '<span class="st-chip '+tone+'">'+esc(name)+'</span>';
 const action = (key,label,cls='',id='') => '<button type="button" class="st-btn '+cls+'" data-act="'+key+'" data-id="'+esc(id)+'">'+label+'</button>';
 const tinyAction = (key,label,id='') => '<button type="button" class="st-tinyaction" data-act="'+key+'" data-id="'+esc(id)+'">'+esc(label)+icon('chevron')+'</button>';
@@ -62,7 +64,9 @@ export function mountStudent(root,ctx){
   let taskFilter='all', reportFilter='all', clinicFilter='mine';
   let dialog=null, busy=false, notice='';
   let chat=null, chatView=null, unread=0, unreadAt=0, unreadTimer=null;
+  let book=null;
   if(ctx.embedChat)page='chat';
+  if(ctx.embedWorkbook)page='workbook';
   const mountToken=Symbol('student workspace');
   root._stMountToken=mountToken;
   // When the application changes role, its root persists. Release the previous
@@ -97,7 +101,7 @@ export function mountStudent(root,ctx){
   }
   function assignmentRow(a,r,withGrade=false){
     const [label,tone]=taskStatus(a,r);
-    return row({id:a.id,key:'task',title:a.title,sub:KINDS[a.kind]+' · '+readable(a.due)+(withGrade?' · '+scoreText(a,r):''),right:statusChip(label,tone),glyph:'sheet'});
+    return row({id:a.id,key:'task',title:a.title,sub:kindOf(a)+' · '+readable(a.due)+(withGrade?' · '+scoreText(a,r):''),right:statusChip(label,tone),glyph:'sheet'});
   }
   function enrollmentPanel(){
     const enroll=ctx.pendingEnrollment;
@@ -177,6 +181,13 @@ export function mountStudent(root,ctx){
     }
     unread=0;notice='';page='chat';repaint();window.scrollTo(0,0);
   }
+  // 워크북은 입력 중인 답을 지키기 위해 새 상태가 와도 화면을 다시 그리지 않는다.
+  function openBook(id){
+    dismiss(false);book?.destroy();notice='';page='workbook';
+    book=mountWorkbook(document.createElement('div'),id,{studentId:pupil().id,embedded:!!ctx.embedWorkbook,open:ctx.openWorkbook,act:ctx.act,scan:ctx.scanWorkbook,onClose:()=>navigate('tasks')});
+    repaint();window.scrollTo(0,0);
+  }
+  function closeBook(){book?.save();book?.destroy();book=null;}
   function closeChat(){
     chatView?.destroy();chat?.close();chat=null;chatView=null;
   }
@@ -271,7 +282,7 @@ export function mountStudent(root,ctx){
       '<section class="st-group"><h2>과제·시험별 내역</h2><div class="st-snug">'+filterTabs('reportFilter',reportFilter,[['all','전체'],['scores','평균에 포함'],['missing','마감 후 미완료']])+'</div><div class="st-card">'+
       (filtered.length?'<ul class="st-cleanlist">'+filtered.map(({assignment:a,record:r,score100})=>{
         const [label,tone]=taskStatus(a,r);
-        return row({id:a.id,key:'task',title:a.title,sub:(KINDS[a.kind]||'')+' · '+readable(a.due)+' · '+(score100===null?scoreText(a,r):nfmt(r.score)+' / '+nfmt(a.maxScore)+'점 (환산 '+nfmt(score100)+'점)'),right:statusChip(label,tone)});
+        return row({id:a.id,key:'task',title:a.title,sub:(kindOf(a)||'')+' · '+readable(a.due)+' · '+(score100===null?scoreText(a,r):nfmt(r.score)+' / '+nfmt(a.maxScore)+'점 (환산 '+nfmt(score100)+'점)'),right:statusChip(label,tone)});
       }).join('')+'</ul>':empty(reportFilter==='missing'?'마감이 지난 미완료 과제가 없어요.':reportFilter==='scores'?'평균에 포함할 공개 점수가 없어요.':'이달에 마감되는 과제나 시험이 없어요.'))+'</div></section>'+lessonMonth(extra)+clinicMonth(extra)+'</div>';
   }
   function bookingMarkup(b,s){
@@ -306,15 +317,22 @@ export function mountStudent(root,ctx){
   function repaint(){
     if (dialog?.isConnected&&dialog.open) return;
     if (!pupil()) { root.innerHTML='<main class="st-app"><div class="st-main">'+empty('등록된 학생 정보를 찾을 수 없어요.')+'</div></main>'; return; }
-    const nav='<nav class="st-nav" aria-label="학생 메뉴">'+navItems.map(([key,label,i])=>'<button type="button" data-act="goto" data-id="'+key+'"'+(page===key?' aria-current="page"':'')+'>'+icon(i)+label+'</button>').join('')+'</nav>';
+    const nav='<nav class="st-nav" aria-label="학생 메뉴">'+navItems.map(([key,label,i])=>'<button type="button" data-act="goto" data-id="'+key+'"'+(page===key||(page==='workbook'&&key==='tasks')?' aria-current="page"':'')+'>'+icon(i)+label+'</button>').join('')+'</nav>';
     if(page==='chat'&&!chatView){
       if(!isPendingEnrollment()){openChat();return;}
       if(ctx.embedChat){root.innerHTML='<div class="st-app st-embed">'+empty('본인 확인을 마치면 선생님께 질문할 수 있어요.')+'</div>';return;}
       page='today';
     }
+    if(ctx.embedWorkbook){
+      if(!book){openBook(ctx.embedWorkbook);return;}
+      if(!root.contains(book.el)){root.innerHTML='<div class="st-app st-embed"></div>';root.firstChild.append(book.el);}
+      return;
+    }
+    if(page==='workbook'&&book&&root.contains(book.el))return;
     if(ctx.embedChat){root.innerHTML='<div class="st-app st-embed"></div>';root.firstChild.append(chatView.el);chatView.refresh();return;}
-    const content={today:home,schedule,tasks,report:reportPage,clinic:clinics,chat:chatPage}[page]();
+    const content={today:home,schedule,tasks,report:reportPage,clinic:clinics,chat:chatPage,workbook:()=>''}[page]();
     root.innerHTML='<div class="st-app'+(page==='chat'?' st-chatpage':'')+'"><header class="st-bar"><div class="st-top"><div class="st-brand"><span class="st-emblem">'+icon('brand')+'</span><div><span class="st-wordmark">Classnote</span><small>차현종 영어</small></div></div><div class="st-who">'+(ctx.demo?'<span class="st-chip quiet">체험</span>':'')+'<strong>'+esc(pupil().name)+'</strong>'+(isPendingEnrollment()?'':'<button type="button" class="st-iconbtn st-chatbtn'+(page==='chat'?' is-on':'')+'" aria-label="선생님께 질문'+(unread?' · 새 답장 '+unread+'개':'')+'" data-act="chat">'+icon('ask')+(unread?'<i class="st-dot" aria-hidden="true"></i>':'')+'</button>')+'<button type="button" class="st-iconbtn" aria-label="내 계정" data-act="profile">'+icon('user')+'</button></div></div>'+nav+'</header><main class="st-main">'+(notice?'<div role="status" class="st-banner">'+esc(notice)+'</div>':'')+content+'</main></div>';
+    if(page==='workbook'&&book)root.querySelector('.st-main').append(book.el);
     if(page==='chat'&&chatView){root.querySelector('.st-main').append(chatView.el);chatView.refresh();}
   }
   function dismiss(render=true){
@@ -332,6 +350,7 @@ export function mountStudent(root,ctx){
   }
   function showTask(id){
     const a=getTask(id); if(!a) return;
+    if(a.workbook){openBook(id);return;}
     const r=records().get(id), [label,tone]=taskStatus(a,r);
     const text=r?.submission||'';
     const allowed=a.kind==='online';
@@ -385,6 +404,7 @@ export function mountStudent(root,ctx){
     if(!navItems.some(([key])=>key===target))return;
     notice='';
     if(page==='chat'&&target!=='chat'){closeChat();pollUnread(true);}
+    if(book)closeBook();
     if(target==='report'&&page!==target){month=kstNow().slice(0,7);reportFilter='all';}
     page=target;
     repaint();window.scrollTo(0,0);
@@ -396,7 +416,7 @@ export function mountStudent(root,ctx){
     if(key==='requestLink'||key==='checkEnrollment'){enrollmentAction(key);return;}
     if(isPendingEnrollment()&&['task','apply','move','cancel','saveApply','saveCancel'].includes(key))return;
     if(key==='goto'){navigate(id);return;}
-    if(key==='chat'){openChat();return;}
+    if(key==='chat'){if(book)closeBook();openChat();return;}
     if(key==='viewSchedule'){day=id;navigate('schedule');return;}
     if(key==='close'){dismiss();return;}
     if(key==='profile'){profile();return;}
@@ -447,7 +467,7 @@ export function mountStudent(root,ctx){
   const onFocus=()=>pollUnread();
   root.addEventListener('click',clicked);root.addEventListener('change',selected);root.addEventListener('submit',submitted);
   window.addEventListener('focus',onFocus);unreadTimer=setInterval(()=>pollUnread(),60000);
-  root._stCleanup=()=>{root.removeEventListener('click',clicked);root.removeEventListener('change',selected);root.removeEventListener('submit',submitted);window.removeEventListener('focus',onFocus);clearInterval(unreadTimer);closeChat();dismiss(false);};
+  root._stCleanup=()=>{root.removeEventListener('click',clicked);root.removeEventListener('change',selected);root.removeEventListener('submit',submitted);window.removeEventListener('focus',onFocus);clearInterval(unreadTimer);closeChat();if(book)closeBook();dismiss(false);};
   pollUnread(true);
   repaint();return repaint;
 }

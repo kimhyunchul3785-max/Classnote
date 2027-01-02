@@ -21,6 +21,7 @@ public final class NativeDataCheck {
         result.put("monthly",NativeData.monthly(state,id,input.getString("month"),now));
         result.put("slots",new JSONArray(NativeData.availableSlots(state,id,now,null)));
         result.put("kst",NativeData.kstDateTime(now));
+        result.put("reminders",new JSONArray(NativeReminders.plan(state,id,now)));
         System.out.println(result);
     }
 }

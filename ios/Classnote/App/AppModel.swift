@@ -47,6 +47,9 @@ enum Sheet: Identifiable, Equatable {
 }
 
 /// App state and server sync for the signed-in (or demo) student. Mirrors MainActivity + NativeAuth on Android.
+/// 화면에 열려 있는 워크북 과제.
+struct WorkbookLink: Identifiable { let id: String }
+
 @MainActor
 final class AppModel: ObservableObject {
     enum Screen: Equatable { case auth, starting, failed(String), home, teacher }
@@ -67,6 +70,7 @@ final class AppModel: ObservableObject {
     @Published var minute = NativeData.now()   // re-renders time-based labels once a minute
     @Published var sheet: Sheet?
     @Published var chatOpen = false
+    @Published var workbook: WorkbookLink?
     @Published var toast: String?
 
     // Auth screen
@@ -96,6 +100,10 @@ final class AppModel: ObservableObject {
     var student: JSON? { NativeData.student(state) }
 
     init() {
+        Reminders.shared.open = { [weak self] name in
+            guard let self, self.screen != .teacher, !self.demo, let next = Tab(rawValue: name) else { return }
+            self.go(next)
+        }
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-demo") {
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count, let t = Tab(rawValue: args[i + 1]) { tab = t }
@@ -143,7 +151,7 @@ final class AppModel: ObservableObject {
     private func clearIdentity() {
         generation += 1
         reading = false; changing = false; stale = false
-        sheet = nil; chatOpen = false
+        sheet = nil; chatOpen = false; workbook = nil
         unread = 0; unreadCheckedAt = .distantPast
         state = [:]; studentId = ""; enrollment = nil; demo = false
         version = -1
@@ -151,6 +159,7 @@ final class AppModel: ObservableObject {
 
     func login(restore: Bool) {
         clearIdentity()
+        Reminders.shared.clear()
         screen = .auth
         resetAuth()
         if restore { Task { await self.restoreEnrollment() } }
@@ -169,6 +178,7 @@ final class AppModel: ObservableObject {
     /// 선생님 모드: the same teacher web as on the PC (TeacherView), remembered for the next launch.
     func openTeacher() {
         clearIdentity()
+        Reminders.shared.clear()
         resetAuth()
         defaults.set(true, forKey: AppModel.teacherKey)
         screen = .teacher
@@ -211,6 +221,7 @@ final class AppModel: ObservableObject {
     private func enterHome() {
         screen = .home
         minute = NativeData.now()
+        if !demo && !pending { Reminders.shared.ask() }
         Task { await checkUnread(force: true) }
     }
 
@@ -256,6 +267,7 @@ final class AppModel: ObservableObject {
         state = data
         version = result["version"].double.map { Int($0) } ?? -1
         studentId = id
+        Reminders.shared.update(NativeReminders.plan(data, id, NativeData.now()))
         return true
     }
 
@@ -337,7 +349,22 @@ final class AppModel: ObservableObject {
         reportFilter = ["scores", "missing"].contains(filter) ? filter : "all"
         go(.report)
     }
-    func openTask(_ id: String) { if !pending { sheet = .task(id) } }
+    func openTask(_ id: String) {
+        guard !pending else { return }
+        // 워크북과 추가문항의 풀이·채점은 학생 웹 화면을 그대로 쓴다.
+        if let task = NativeData.byId(state, "assignments", id), !task["workbook"].isNull {
+            if demo || changing { return }
+            sheet = nil
+            workbook = WorkbookLink(id: id)
+        } else { sheet = .task(id) }
+    }
+    /// 체험 워크북은 학생 웹의 체험 화면을 열며 결과는 저장하지 않는다.
+    func openDemoWorkbook() { if demo { sheet = nil; workbook = WorkbookLink(id: "demo") } }
+    func closeWorkbook() {
+        guard workbook != nil else { return }
+        workbook = nil
+        if !demo { Task { await sync(initial: false) } }
+    }
     func openBooking(_ id: String) { if !pending { sheet = .booking(id) } }
     func openChat() {
         guard screen == .home, !pending, !changing else { return }

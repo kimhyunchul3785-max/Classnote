@@ -57,6 +57,7 @@ struct TeacherWebPage: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let web = WKWebView(frame: .zero, configuration: config)
+        WebPrinter.attach(to: web)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
@@ -73,6 +74,7 @@ struct TeacherWebPage: UIViewRepresentable {
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         coordinator.observation = nil
         uiView.stopLoading()
+        uiView.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {

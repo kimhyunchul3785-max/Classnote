@@ -179,7 +179,7 @@
 .ct-search input{min-width:0;width:100%;color:var(--ct-ink);font-size:14px;outline:none!important;border:0;background:transparent;padding:10px 0}
 .ct-quick-person{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0}
 .ct-quick-person .ct-avatar{border-radius:50%;width:30px;height:30px}
-.ct-table-wrap{overflow:auto}
+.ct-table-wrap{overflow:auto;position:relative}
 .ct-table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;font-size:14px}
 .ct-table tr[data-action]{cursor:pointer}
 .ct-table td,.ct-table th{padding:12px 11px;border-bottom:1px solid #eaeaea}
@@ -355,6 +355,15 @@
   .ct-lesson-info{font-size:12px}
   .ct-row-title{font-size:14px}
   .ct-panel-head{gap:8px}
+  .ct-table-wrap{overflow:visible}
+  .ct-table,.ct-table tbody{display:block;white-space:normal}
+  .ct-table thead{display:none}
+  .ct-table tr[data-action]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 10px;padding:12px 2px;border-bottom:1px solid #eaeaea}
+  .ct-table tbody tr:last-child{border-bottom:none}
+  .ct-table td{display:block;grid-column:1;padding:0;border:none;color:#6f6f6f;font-size:13px}
+  .ct-table td:first-child{color:inherit;margin-bottom:2px}
+  .ct-table td:last-child{grid-column:2;grid-row:1/span 4}
+  .ct-table td[data-label]::before{content:attr(data-label) ' ';color:#939393}
   .ct-student-contact{gap:8px}
   .ct-slot-row,.ct-detail-item,.ct-grade-row{flex-wrap:wrap}
   .ct-slot-content{min-width:42%}

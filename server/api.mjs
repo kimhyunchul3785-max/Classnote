@@ -1,5 +1,6 @@
 import {normalizePhone} from '../lib/domain.mjs';
-import {mutate,view} from './store.mjs';
+import {mutate,view,workbook} from './store.mjs';
+import {scanSheet,sheetPhoto} from './scan.mjs';
 import {handleEnrollment,lookupSignup} from './enroll.mjs';
 import {chatToken,chatUnread,messagesList,messageSend,messageRead,messageInbox} from './chat.mjs';
 
@@ -18,12 +19,12 @@ function getCookie(req,key) {
   return found ? found.slice(key.length+1) : '';
 }
 const cookie=(key,value,seconds)=>key+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; Secure; SameSite=Lax';
-async function parse(req) {
+async function parse(req,max=80000) {
   if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) deny('JSON 요청이 필요합니다.',415);
   const reader=req.body?.getReader();
   if(!reader) deny('요청 내용을 확인해 주세요.');
   let chunks=[],total=0;
-  for(;;){ const {done,value}=await reader.read(); if(done)break; total+=value.length; if(total>80000){await reader.cancel();deny('입력 내용이 너무 깁니다.',413);} chunks.push(value); }
+  for(;;){ const {done,value}=await reader.read(); if(done)break; total+=value.length; if(total>max){await reader.cancel();deny('입력 내용이 너무 깁니다.',413);} chunks.push(value); }
   const all=new Uint8Array(total); let offset=0;
   for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length;}
   let parsed; try { parsed=JSON.parse(new TextDecoder().decode(all)); }catch{ deny('요청 내용을 확인해 주세요.');}
@@ -45,7 +46,8 @@ async function getSession(req,db,required=true) {
   return row ? {token,actor:row.role==='teacher'?{role:'teacher'}:{role:'student',studentId:row.student_id}} : null;
 }
 async function startSession(db,role,identity,device,extra=[]) {
-  const raw=random(32),ttl=role==='teacher'?86400*7:86400;
+  // 학생 세션은 기기 확인이 살아 있는 동안만 유효하므로(getSession) 매일 번호를 다시 넣지 않게 30일로 둔다.
+  const raw=random(32),ttl=role==='teacher'?86400*7:86400*30;
   const session=db.prepare('INSERT INTO class_sessions(token,role,student_id,epoch,device,expires) VALUES(?,?,?,?,?,?)').bind(await digest(raw),role,identity?.student_id??null,identity?.epoch??null,device??null,Date.now()+ttl*1000);
   await db.batch([...extra,session]);
   return cookie(SESSION,raw,ttl);
@@ -79,7 +81,7 @@ async function route(req,env) {
   if(req.method!=='POST')deny('지원하지 않는 요청입니다.',405);
   const origin=req.headers.get('Origin');
   if ((origin && origin!==url.origin)||req.headers.get('Sec-Fetch-Site')==='cross-site') deny('다른 사이트의 요청은 허용되지 않습니다.',403);
-  const body=await parse(req), ip=req.headers.get('CF-Connecting-IP')||'local';
+  const body=await parse(req,api==='workbook/scan'?4000000:undefined), ip=req.headers.get('CF-Connecting-IP')||'local';
   if(api==='auth/teacher'){
     await limit(db,'teacher/'+ip,10);
     if(!env.TEACHER_KEY_HASH)deny('선생님 로그인 설정이 필요합니다.',503);
@@ -99,6 +101,9 @@ async function route(req,env) {
   }
   const auth=await getSession(req,db);
   if(api==='action')return json(await mutate(db,auth.actor,body,auth));
+  if(api==='workbook/open')return json(await workbook(db,auth.actor,body,env));
+  if(api==='workbook/scan')return json(await scanSheet(db,env,auth.actor,body,auth));
+  if(api==='workbook/photo')return json(await sheetPhoto(db,auth.actor,body));
   if(api==='chat/token')return json(await chatToken(db,env,auth.actor,body));
   if(api==='chat/unread')return json(await chatUnread(db,env,auth.actor));
   if(api==='chat/messages')return json(await messagesList(db,auth.actor,body));
